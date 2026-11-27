@@ -1,0 +1,65 @@
+% ================= 6 =================
+\section{Kết luận và tự đánh giá}
+\label{sec:conclusion}
+
+\subsection{Kết luận: chọn DBMS cho từng loại dữ liệu}
+Không có DBMS nào tốt hơn ở mọi tiêu chí. Quá trình ra quyết định của nhóm gồm ba bước:
+\begin{enumerate}[noitemsep]
+  \item \textbf{Lý thuyết} (mục~\ref{sec:dbms-theory}): so sánh đặc điểm của Oracle và MongoDB, rút ra 6 tiêu chí lựa chọn T1--T6.
+  \item \textbf{Giả thuyết} (mục~\ref{sec:data-placement}): áp tiêu chí cho từng nhóm dữ liệu, kèm lý do không chọn DBMS còn lại.
+  \item \textbf{Kiểm chứng} (mục~\ref{sec:verify}): đối chiếu từng quyết định với số liệu đo ở 6 chủ đề.
+\end{enumerate}
+Kết quả: \textbf{Oracle} lưu người dùng, shop, danh mục, phần cốt lõi của sản phẩm (giá, tồn kho), đơn hàng, thanh toán, voucher và
+flash sale -- những dữ liệu có cấu trúc ổn định, cần ràng buộc chặt, transaction nhiều bảng, thống kê bằng JOIN và không được phép mất.
+\textbf{MongoDB} lưu mô tả, thuộc tính, biến thể sản phẩm, đánh giá, giỏ hàng và nhật ký -- những dữ liệu có cấu trúc thay đổi, được
+đọc theo cả đối tượng, ghi nhiều và chấp nhận được việc khôi phục đơn giản hơn. Số liệu giữ nguyên mọi quyết định ở mức DBMS và bổ sung
+một điều chỉnh thiết kế quan trọng: đánh giá phải tách thành collection riêng thay vì nhúng vào sản phẩm (bảng~\ref{tab:verify}).
+
+Cái giá của mô hình \textit{polyglot persistence} là nhất quán giữa hai DBMS phải tự xử lý ở tầng ứng dụng (ghi theo thứ tự và bù
+trừ khi lỗi, mục~\ref{sec:two-db-write}) và vận hành hai hệ thống sao lưu khác nhau. Với một sàn TMĐT, cái giá này đáng trả: phần
+dữ liệu tiền bạc có đầy đủ đảm bảo của Oracle, còn phần dữ liệu mô tả có được sự linh hoạt và gọn nhẹ của MongoDB.
+
+% \subsection{Tự đánh giá theo tiêu chí chấm điểm}
+% Bảng dưới đây đối chiếu kết quả của nhóm với từng tiêu chí chấm điểm (trạng thái ngày 25/11/2026).
+
+% {\small
+% \begin{longtable}{|L{2.8cm}|c|L{10.8cm}|}
+% \caption{Tự đánh giá theo tiêu chí chấm điểm}\\
+% \hline
+% \rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{\%} & \textbf{Hiện trạng} \\ \hline
+% \endfirsthead
+% \multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+% \hline
+% \rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{\%} & \textbf{Hiện trạng} \\ \hline
+% \endhead
+% Cấu trúc báo cáo & 10 & 6 mục lớn + tài liệu tham khảo; có Giới thiệu, Kết luận kèm tự đánh giá, Tài liệu tham khảo \\ \hline
+% Nội dung báo cáo & 10 & Đủ 6 chủ đề, mỗi chủ đề có lý thuyết, cách lấy số liệu, kịch bản, số đo, so sánh, kết luận; mục 3.7 kiểm chứng lại phân bổ dữ liệu bằng số liệu của cả 6 chủ đề \\ \hline
+% Thuyết trình & 10 & Slide theo cấu trúc báo cáo; demo trực tiếp ứng dụng và script của các chủ đề (hai phiên \code{sqlplus}, load test flash sale) \\ \hline
+% Làm việc nhóm & 10 & Phân công chi tiết, quy trình nhánh + Pull Request, lịch sử commit của cả 4 thành viên, 2 biên bản họp, tỉ lệ đóng góp \\ \hline
+% Demo các chủ đề & 30 & Cả 6 chủ đề có script chạy lại được và kết quả lưu trong \code{results/}; Transaction có demo \code{docker kill},
+%   Concurrency có demo hai phiên \code{sqlplus} thật và load test 200 yêu cầu \\ \hline
+% Ứng dụng & 30 & 9/9 chức năng đã gộp vào \code{main} và chạy được; đủ 8 loại truy vấn; smoke test 61/61, recovery 7/7, test tự động 31/31, Postman \\ \hline
+% Điểm cộng & +2 & Làm thêm cả hai chủ đề Query processing và Backup \& recovery, có ví dụ, so sánh và đã đưa vào ứng dụng
+%   (bind variable, trang Lưu trữ \& sao lưu) \\ \hline
+% \end{longtable}
+% }
+
+\subsection{Hạn chế}
+\begin{itemize}[noitemsep]
+  \item Oracle Free giới hạn 2 CPU, 2GB RAM và 12GB dữ liệu, nên các thí nghiệm dừng ở 100.000 -- 1.000.000 dòng.
+  \item Mỗi thành viên đo chủ đề của mình trên máy riêng (3 máy Windows, 1 máy macOS); số đo chỉ so sánh được trong cùng một thí nghiệm.
+  \item Nhất quán giữa hai DBMS dựa vào tầng ứng dụng; checkout đã có outbox để thử lại, nhưng luồng thêm/sửa sản phẩm vẫn dùng bù
+        trừ đồng bộ, chưa tự thử lại khi bước bù trừ thất bại.
+  \item MongoDB chỉ chạy một node nên chưa thử được sharding, sẵn sàng cao và \code{writeConcern: majority} trên nhiều node.
+  \item Benchmark transaction (3.3) chạy trên container kiểm thử riêng, còn concurrency (3.4) chạy trên container ứng dụng; số đo chỉ so
+        sánh trong cùng một chủ đề.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+\begin{itemize}[noitemsep]
+  \item Áp dụng thứ tự khóa theo \code{product\_id} cho mọi luồng ghi nhiều sản phẩm và giữ suất flash sale trong giỏ có thời hạn.
+  \item Partition bảng \code{ORDERS} theo tháng trong ứng dụng thật; bật TTL index cho giỏ hàng bỏ quên.
+  \item Mở rộng mẫu outbox của checkout (bảng \code{CHECKOUT\_REQUESTS}) cho cả luồng thêm/sửa sản phẩm, thay cho bù trừ đồng bộ.
+  \item Chạy MongoDB replica set ba node để thử sẵn sàng cao và \code{writeConcern: majority} thật.
+  \item Tự động kiểm thử và triển khai (CI/CD) mỗi khi gộp vào \code{main}.
+\end{itemize}

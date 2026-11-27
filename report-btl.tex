@@ -1,0 +1,153 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage[vietnamese]{babel}
+  \usepackage{lmodern}
+\else
+  % phương án dự phòng khi biên dịch bằng XeLaTeX/LuaLaTeX
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}\setsansfont{Latin Modern Sans}\setmonofont{Latin Modern Mono}
+  \renewcommand{\contentsname}{Mục lục}\renewcommand{\figurename}{Hình}\renewcommand{\tablename}{Bảng}
+\fi
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{calc,shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{ragged2e}
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{bkblue}{RGB}{3,43,145}
+\definecolor{codebg}{RGB}{246,248,250}
+\definecolor{okgreen}{RGB}{19,128,79}
+\definecolor{warnorange}{RGB}{176,96,0}
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\done}{\textcolor{okgreen}{\textbf{Hoàn thành}}}
+\newcommand{\doing}{\textcolor{warnorange}{\textbf{Đang làm}}}
+\newcommand{\notyet}{\textcolor{red}{\textbf{Chưa làm}}}
+\newcommand{\review}{\textcolor{warnorange}{\textbf{Xong, chờ gộp}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{black!20},
+  breaklines=true, showstringspaces=false, columns=fullflexible,
+  keywordstyle=\color{bkblue}\bfseries
+}
+\lstdefinelanguage{OracleSQL}[]{SQL}{morekeywords={CONNECT,PRIOR,START,FETCH,FIRST,NEXT,ROWS,ONLY,OFFSET,RETURNING,FLASHBACK,PURGE,PARTITION,INTERVAL,EXISTS,OVER,NVL,LEVEL,SIBLINGS,IDENTITY,GENERATED,ALWAYS}}
+
+\titleformat{\section}{\Large\bfseries\color{bkblue}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection.}{0.6em}{}
+\setcounter{tocdepth}{2}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Hệ Quản trị CSDL -- Nhóm 1}
+\rhead{BTL: BKMart (Oracle + MongoDB)}
+\cfoot{\thepage}
+\setlength{\headheight}{15pt}
+
+\renewcommand{\arraystretch}{1.2}
+\sloppy
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+
+% ================= TRANG BÌA =================
+\begin{titlepage}
+\begin{tikzpicture}[overlay,remember picture]
+\draw [line width=2.25pt]
+    ($ (current page.north west) + (2.0cm,-1.5cm) $)
+    rectangle
+    ($ (current page.south east) + (-1.5cm,2cm) $);
+\draw [line width=0.5pt]
+    ($ (current page.north west) + (2.2cm,-1.7cm) $)
+    rectangle
+    ($ (current page.south east) + (-1.7cm,2.2cm) $);
+\end{tikzpicture}
+\begin{center}
+\textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH} \\
+\textbf{TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\
+\textbf{KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}
+
+\vspace{1cm}
+\includegraphics[width=0.32\textwidth]{img/logo/logo.png}
+\vspace{1cm}
+
+\begin{tabular}{c}
+    \textbf{\Large HỆ QUẢN TRỊ CƠ SỞ DỮ LIỆU}\\[0.2cm]
+    \textbf{\large (DATABASE MANAGEMENT SYSTEMS)}\\[0.4cm]
+    \textbf{\large BÀI TẬP LỚN}\\[0.2cm]
+    \large So sánh Oracle và MongoDB qua ứng dụng\\
+    \large sàn thương mại điện tử \textit{BKMart}\\[0.4cm]
+    \textbf{Học kỳ 1, năm học 2026--2027 -- Lớp L01 -- Nhóm 1}\\
+    \hline
+\end{tabular}
+
+\vspace{1cm}
+\begin{tabular}{p{3cm} p{6cm} l}
+    \textbf{GVHD:} & Lê Thị Bảo Thu & \\[0.2cm]
+    \textbf{Sinh viên:} & Nguyễn Đức Phương & 2312749 \\
+                        & Đặng Hoàng Thành & 2313109 \\
+                        & Nguyễn Mạnh Huy & 2311191 \\
+                        & Lê Sĩ Nhật Quang & 2312791 \\
+\end{tabular}
+
+\vfill
+\fontsize{14pt}{0pt}\selectfont TP. HỒ CHÍ MINH, THÁNG 11/2026
+\end{center}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\input{chapters/ch1-gioi-thieu.tex}
+\input{chapters/ch2-yeu-cau.tex}
+\input{chapters/ch3-chu-de.tex}
+\input{chapters/ch4-ung-dung.tex}
+\input{chapters/ch5-lam-viec-nhom.tex}
+\input{chapters/ch6-ket-luan.tex}
+
+% ================= TÀI LIỆU THAM KHẢO =================
+\section*{Tài liệu tham khảo}
+\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\begin{enumerate}[label={[\arabic*]},leftmargin=*,itemsep=2pt]
+  \item Oracle, \textit{Oracle Database Concepts, 23ai}. Các chương: Logical Storage Structures; Tables and Table Clusters;
+        Indexes and Index-Organized Tables; Partitions; Transactions; Data Concurrency and Consistency.
+  \item Oracle, \textit{Oracle Database SQL Tuning Guide, 23ai}: Query Optimizer Concepts; Optimizer Statistics; Joins.
+  \item Oracle, \textit{Oracle Database Backup and Recovery User's Guide, 23ai}: RMAN, Flashback, Point-in-Time Recovery.
+  \item Oracle, \textit{Oracle Database Utilities, 23ai}: Data Pump Export và Data Pump Import.
+  \item Oracle, \textit{Oracle Database JSON Developer's Guide, 23ai}: JSON data type (OSON).
+  \item MongoDB, \textit{MongoDB Manual 7.0}: WiredTiger Storage Engine; Compression; Data Modeling (Embedded vs References);
+        BSON Document Size Limit.
+  \item MongoDB, \textit{MongoDB Manual 7.0}: Indexes (Compound, Multikey, Text, Wildcard, Partial, TTL); The ESR Rule.
+  \item MongoDB, \textit{MongoDB Manual 7.0}: Query Plans; Aggregation Pipeline Optimization.
+  \item MongoDB, \textit{MongoDB Manual 7.0}: Transactions; Read Concern; Write Concern; Atomicity and Transactions.
+  \item MongoDB, \textit{MongoDB Manual 7.0}: Backup and Restore with MongoDB Tools (\code{mongodump}, \code{mongorestore},
+        \code{-{}-oplogReplay}, \code{-{}-oplogLimit}); Replica Set Oplog.
+  \item node-oracledb Documentation 6.x (Thin mode, connection pool, \code{executeMany}).
+  \item Tài liệu môn học Hệ Quản trị Cơ sở Dữ liệu, Khoa KH\&KT Máy tính, Trường Đại học Bách Khoa -- ĐHQG TP.HCM.
+  \item Mã nguồn và kết quả thí nghiệm của nhóm: repository \code{github.com/Duckphuong/BKMart}
+        (thư mục \code{topics/*/results}).
+\end{enumerate}
+
+\end{document}

@@ -1,0 +1,52 @@
+% ================= 1 =================
+\section{Giới thiệu}
+
+\subsection{Bối cảnh và mục tiêu}
+Một sàn thương mại điện tử (TMĐT) như Shopee phải lưu cùng lúc hai loại dữ liệu có tính chất rất khác nhau.
+\textbf{Dữ liệu giao dịch} (đơn hàng, thanh toán, tồn kho) đòi hỏi tính đúng tuyệt đối, ràng buộc chặt và
+nhiều phép kết nối khi thống kê. \textbf{Dữ liệu mô tả} (thuộc tính sản phẩm theo từng ngành hàng, đánh giá,
+giỏ hàng, nhật ký hoạt động) có cấu trúc thay đổi liên tục và được đọc rất nhiều.
+
+Đề tài của nhóm là xây dựng \textbf{BKMart}, một sàn TMĐT thu nhỏ có ba vai trò: người mua, người bán (shop)
+và quản trị viên. Qua đó, nhóm nghiên cứu và so sánh hai hệ quản trị cơ sở dữ liệu (DBMS) theo yêu cầu của đề:
+\textbf{Oracle Database} (quan hệ, SQL) và \textbf{MongoDB} (tài liệu, NoSQL). Bài tập lớn có hai mục tiêu:
+\begin{enumerate}[noitemsep]
+  \item Nghiên cứu các chủ đề của môn học trên \emph{cả hai} DBMS, có demo bằng script và số đo cụ thể,
+        rồi kết luận DBMS nào phù hợp với từng loại dữ liệu của BKMart.
+  \item Xây dựng ứng dụng web BKMart chạy trên cả hai DBMS, đáp ứng tối thiểu $2 \times 4 = 8$ yêu cầu chức năng
+        (không tính đăng nhập/đăng xuất) và đủ 8 loại truy vấn -- cập nhật mà đề yêu cầu.
+\end{enumerate}
+
+\subsection{Phạm vi}
+\begin{itemize}[noitemsep]
+  \item \textbf{DBMS:} Oracle AI Database 26ai Free (bản 23.26) và MongoDB 7.0 (replica set một node), chạy bằng Docker.
+  \item \textbf{Chủ đề nghiên cứu:} cả 6 chủ đề của đề bài. Mỗi thành viên phụ trách một chủ đề chính
+        (Storage, Indexing, Transaction, Concurrency control); hai chủ đề còn lại (Query processing, Backup \& recovery)
+        được làm thêm để lấy điểm cộng.
+  \item \textbf{Ứng dụng:} web theo kiến trúc client -- server nhiều tầng: React (giao diện), Node.js/Express
+        theo mô hình MVC (API), Oracle + MongoDB (lưu trữ). Ứng dụng có 9 chức năng F1--F9.
+  \item \textbf{Dữ liệu:} bộ dữ liệu mẫu tiếng Việt sinh tự động (551 người dùng, 50 shop, 2.000 sản phẩm,
+        5.000 đơn hàng trong 12 tháng, khoảng 3.500 đánh giá); các thí nghiệm dùng bảng/collection riêng
+        có tiền tố \code{exp\_} với 100.000 -- 1.000.000 dòng.
+\end{itemize}
+
+\subsection{Hướng tiếp cận: polyglot persistence}
+Nhóm không chọn một DBMS cho toàn bộ hệ thống mà đặt mỗi loại dữ liệu vào DBMS phù hợp nhất với nó
+(\textit{polyglot persistence}), sau đó dùng các thí nghiệm của chương~\ref{sec:topics} để kiểm chứng lựa chọn này.
+Hai DBMS liên kết với nhau qua khóa số nguyên (\code{productId}, \code{userId}, \code{shopId}, \code{orderId});
+tầng dịch vụ của backend chịu trách nhiệm giữ nhất quán giữa hai bên (mục~\ref{sec:two-db-write}).
+
+\subsection{Cấu trúc báo cáo}
+Chương~\ref{sec:requirements} mô tả nghiệp vụ, yêu cầu chức năng, yêu cầu dữ liệu và bảng đối chiếu 8 loại truy vấn.
+Chương~\ref{sec:topics} trình bày 6 chủ đề DBMS, mỗi chủ đề gồm lý thuyết, kịch bản thí nghiệm, kết quả đo trên
+hai DBMS, bảng so sánh và kết luận. Chương~\ref{sec:app} trình bày kiến trúc, thiết kế cơ sở dữ liệu và các chức năng
+của ứng dụng. Chương~\ref{sec:team} báo cáo phân công và quá trình làm việc nhóm. Chương~\ref{sec:conclusion}
+kết luận và tự đánh giá theo tiêu chí chấm điểm của đề.
+
+\subsection{Sản phẩm nộp kèm}
+\begin{itemize}[noitemsep]
+  \item Báo cáo này (\code{.pdf}).
+  \item Mã nguồn (repository \code{BKMart}): \code{docker-compose.yml}, \code{database/} (DDL, seed),
+        \code{backend/}, \code{frontend/}, \code{topics/} (script và kết quả của 6 chủ đề).
+  \item Slide thuyết trình (trình bày kèm demo trực tiếp ứng dụng và script các chủ đề).
+\end{itemize}

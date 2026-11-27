@@ -1,0 +1,232 @@
+% ================= 2 =================
+\section{Lĩnh vực ứng dụng và yêu cầu}
+\label{sec:requirements}
+
+\subsection{Nghiệp vụ của BKMart}
+BKMart mô phỏng một sàn TMĐT đa người bán. Một người dùng đăng ký sẽ là \textbf{người mua}; người mua có thể
+\textbf{mở shop} để trở thành \textbf{người bán}. \textbf{Quản trị viên} quản lý danh mục, shop, đợt flash sale
+và xem thống kê toàn sàn.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{2.6cm}|L{12.4cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Vai trò} & \textbf{Hoạt động chính} \\ \hline
+Người mua (BUYER) & Tìm kiếm, lọc sản phẩm; xem chi tiết và đánh giá; thêm vào giỏ hàng; đặt hàng (một giỏ có hàng của nhiều shop
+  được tách thành nhiều đơn, mỗi đơn thuộc một shop); theo dõi và hủy đơn; mua flash sale; viết đánh giá sau khi nhận hàng. \\ \hline
+Người bán (SELLER) & Mở shop; đăng, sửa, ẩn, xóa sản phẩm với thuộc tính riêng theo ngành hàng và các phân loại (biến thể);
+  xử lý đơn hàng; xem doanh thu. \\ \hline
+Quản trị viên (ADMIN) & Quản lý cây danh mục; khóa/mở shop; tạo đợt flash sale; xem thống kê toàn sàn; sao lưu dữ liệu. \\ \hline
+\end{tabular}
+\caption{Ba vai trò của hệ thống}
+\end{table}
+
+\subsection{Yêu cầu chức năng}
+Nhóm đặt ra 9 chức năng, mỗi thành viên phụ trách hai hoặc ba chức năng gắn với chủ đề nghiên cứu của mình. 
+{\small
+\begin{longtable}{|c|L{9.0cm}|L{3.2cm}|c|}
+\caption{Yêu cầu chức năng}\\
+\hline
+\rowcolor{gray!15}\textbf{Mã} & \textbf{Chức năng} & \textbf{DBMS} & \textbf{Phụ trách} \\ \hline
+\endfirsthead
+\multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Mã} & \textbf{Chức năng} & \textbf{DBMS} & \textbf{Phụ trách} \\ \hline
+\endhead
+F1 & Người bán quản lý sản phẩm: thêm, sửa, ẩn/hiện, xóa; thuộc tính linh hoạt theo ngành hàng; phân loại hàng & Oracle + Mongo & TV1 \\ \hline
+F2 & Mở shop; quản trị danh mục 2 cấp; quản lý và khóa shop & Oracle & TV1 \\ \hline
+F3 & Tìm kiếm, lọc (danh mục, khoảng giá, số sao, còn hàng), sắp xếp, phân trang & Oracle + Mongo & TV2 \\ \hline
+F4 & Chi tiết sản phẩm, danh sách đánh giá, phân bố số sao, viết đánh giá & Mongo + Oracle & TV2 \\ \hline
+F5 & Giỏ hàng: thêm, đổi số lượng, chọn món, xóa; gom theo shop & Mongo & TV3 \\ \hline
+F6 & Đặt hàng (checkout): tạo đơn, trừ kho, áp voucher, ghi thanh toán trong một transaction & Oracle & TV3 \\ \hline
+F7 & Lịch sử đơn, hủy đơn (hoàn kho), người bán cập nhật trạng thái đơn & Oracle & TV3 \\ \hline
+F8 & Flash sale: giới hạn số suất, nhiều người mua đồng thời, mỗi người một suất & Oracle & TV4 \\ \hline
+F9 & Thống kê: doanh thu theo tháng, sản phẩm bán chạy hơn trung bình, khách chưa từng mua & Oracle & TV4 \\ \hline
+\end{longtable}
+}
+% \noindent Đăng ký, đăng nhập và phân quyền theo vai trò (JWT) có trong dự án nền và không tính vào số chức năng trên.
+
+\subsection{Cơ sở lý thuyết: Oracle và MongoDB}
+\label{sec:dbms-theory}
+Trước khi quyết định đặt dữ liệu ở đâu, mục này tóm tắt đặc điểm của hai DBMS và rút ra các tiêu chí lựa chọn.
+Chi tiết từng cơ chế (lưu trữ, index, transaction, ...) được nghiên cứu và đo đạc ở chương~\ref{sec:topics}.
+
+\subsubsection{Oracle Database -- DBMS quan hệ}
+\begin{itemize}[noitemsep]
+  \item \textbf{Mô hình dữ liệu:} dữ liệu tổ chức thành \emph{bảng} gồm các dòng cùng cấu trúc; quan hệ giữa các bảng biểu diễn bằng
+        khóa ngoại. Thiết kế theo hướng \emph{chuẩn hóa}: mỗi thông tin chỉ lưu một nơi, cần thì kết nối (JOIN) lại.
+  \item \textbf{Lược đồ cố định (schema-on-write):} cấu trúc bảng và kiểu dữ liệu phải khai báo trước; dữ liệu sai kiểu bị từ chối ngay khi ghi.
+        Đổi cấu trúc cần lệnh DDL (\code{ALTER TABLE}), lệnh này tự COMMIT và có thể khóa bảng.
+  \item \textbf{Ràng buộc toàn vẹn do DBMS thực thi:} \code{PRIMARY KEY}, \code{FOREIGN KEY}, \code{UNIQUE}, \code{CHECK}, \code{NOT NULL}.
+        Dù ứng dụng có lỗi, dữ liệu vi phạm vẫn không lọt vào CSDL.
+  \item \textbf{Transaction ACID đầy đủ:} một transaction bao nhiều câu lệnh trên nhiều bảng, có \code{SAVEPOINT}; kiểm soát đồng thời
+        bằng MVCC dựa trên undo (người đọc không chặn người ghi), khóa mức dòng, các mức cô lập \code{READ COMMITTED}, \code{SERIALIZABLE}.
+  \item \textbf{SQL và bộ tối ưu dựa trên chi phí (CBO):} ngôn ngữ khai báo chuẩn, có subquery, hàm gộp, hàm cửa sổ, truy vấn phân cấp;
+        CBO tự chọn thứ tự và thuật toán kết nối (nested loops, hash join, sort-merge) dựa trên thống kê.
+  \item \textbf{Quản lý dữ liệu lớn và sao lưu:} partitioning, nén theo block, Flashback, RMAN, Data Pump.
+  \item \textbf{Hỗ trợ bán cấu trúc:} kiểu \code{JSON} (lưu nhị phân OSON) và các hàm \code{JSON\_VALUE}, \code{JSON\_TRANSFORM}, nhưng truy vấn
+        và index trên JSON thường phải biết trước đường dẫn thuộc tính.
+  \item \textbf{Mở rộng:} chủ yếu theo chiều dọc (máy mạnh hơn); mở rộng nhiều máy (RAC, sharding) thuộc bản thương mại và phức tạp.
+\end{itemize}
+
+\subsubsection{MongoDB -- DBMS hướng tài liệu}
+\begin{itemize}[noitemsep]
+  \item \textbf{Mô hình dữ liệu:} dữ liệu là các \emph{document} BSON gom thành \emph{collection}; một document có thể chứa object lồng nhau
+        và mảng, nên một đối tượng nghiệp vụ (cùng các phần con của nó) thường nằm gọn trong một document. Giới hạn 16MB mỗi document.
+  \item \textbf{Lược đồ linh hoạt:} các document trong cùng collection có thể khác cấu trúc; thêm trường mới không cần đổi schema.
+        Muốn kiểm tra kiểu phải tự khai báo validator \code{\$jsonSchema} (không bắt buộc).
+  \item \textbf{Không có khóa ngoại:} quan hệ giữa các collection do ứng dụng tự giữ; kết nối bằng \code{\$lookup} trong aggregation pipeline,
+        chậm hơn JOIN của DBMS quan hệ khi dữ liệu lớn. Thay vào đó, nên \emph{nhúng} dữ liệu luôn được đọc cùng nhau.
+  \item \textbf{Nguyên tử ở mức một document:} mọi thao tác ghi trên một document (kể cả sửa nhiều phần tử mảng) là nguyên tử. Transaction
+        nhiều document có từ phiên bản 4.0 (cần replica set), tốn thêm tài nguyên và không có savepoint.
+  \item \textbf{Ngôn ngữ truy vấn:} MQL (\code{find}, \code{update}) và aggregation pipeline (\code{\$match}, \code{\$group}, \code{\$unwind}, ...),
+        rất tự nhiên với dữ liệu lồng nhau và mảng.
+  \item \textbf{Index phong phú cho dữ liệu linh hoạt:} multikey (mảng), wildcard (mọi trường con chưa biết trước), text, partial, TTL (tự xóa dữ liệu hết hạn).
+  \item \textbf{Lưu trữ và vận hành:} engine WiredTiger nén mặc định; replica set cho sẵn sàng cao và oplog; sharding để mở rộng ngang theo nhiều máy.
+        Mức nhất quán điều chỉnh được qua \code{readConcern} / \code{writeConcern}.
+\end{itemize}
+
+\subsubsection{So sánh và tiêu chí lựa chọn}
+{\small
+\begin{longtable}{|L{3.2cm}|L{5.9cm}|L{5.9cm}|}
+\caption{So sánh đặc điểm của Oracle và MongoDB}\label{tab:dbms-compare}\\
+\hline
+\rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{Oracle} & \textbf{MongoDB} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{Oracle} & \textbf{MongoDB} \\ \hline
+\endhead
+Mô hình dữ liệu & Bảng, dòng, cột; chuẩn hóa & Document lồng nhau, mảng; thường phi chuẩn hóa \\ \hline
+Lược đồ & Cố định, khai báo trước; đổi bằng DDL & Linh hoạt; validator tùy chọn \\ \hline
+Ràng buộc toàn vẹn & PK, FK, UNIQUE, CHECK do DBMS thực thi & Unique index, validator; không có khóa ngoại \\ \hline
+Đơn vị nguyên tử & Một transaction gồm nhiều bảng, nhiều dòng & Một document \\ \hline
+Transaction nhiều bản ghi & Cơ chế cốt lõi, có savepoint & Có (replica set), chi phí cao hơn, không savepoint \\ \hline
+Kết nối dữ liệu & JOIN với 3 thuật toán, CBO tự chọn & \code{\$lookup} hoặc nhúng sẵn \\ \hline
+Truy vấn thống kê phức tạp & SQL: subquery, hàm gộp, hàm cửa sổ & Aggregation pipeline \\ \hline
+Dữ liệu có cấu trúc thay đổi & JSON hoặc EAV, kém tự nhiên & Tự nhiên \\ \hline
+Mảng, thuộc tính động & Phải tách bảng hoặc dùng JSON & Multikey, wildcard index \\ \hline
+Dữ liệu tăng theo thời gian & Partitioning, \code{DROP PARTITION} & Sharding (nhiều máy), TTL index \\ \hline
+Sao lưu, khôi phục & Flashback, RMAN, Data Pump & \code{mongodump}, oplog \\ \hline
+Mở rộng & Chủ yếu theo chiều dọc & Theo chiều ngang (sharding) \\ \hline
+Phù hợp với & Dữ liệu giao dịch, tiền bạc, có nhiều quan hệ & Dữ liệu mô tả, cấu trúc đa dạng, đọc theo cả đối tượng \\ \hline
+\end{longtable}
+}
+
+Từ các khác biệt trên, nhóm rút ra \textbf{6 tiêu chí} để quyết định một loại dữ liệu nên đặt ở đâu:
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|c|L{6.4cm}|L{3.6cm}|L{3.6cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Mã} & \textbf{Câu hỏi} & \textbf{Nghiêng về Oracle khi} & \textbf{Nghiêng về MongoDB khi} \\ \hline
+T1 & Cấu trúc dữ liệu có ổn định không? & Ổn định, giống nhau giữa các bản ghi & Thay đổi theo từng bản ghi (vd theo ngành hàng) \\ \hline
+T2 & Có cần ràng buộc toàn vẹn chặt (khóa ngoại, CHECK, UNIQUE) không? & Có & Không, hoặc chỉ cần trong phạm vi một document \\ \hline
+T3 & Một thao tác nghiệp vụ có sửa nhiều bản ghi/nhiều bảng cùng lúc không? & Có (cần transaction nhiều bảng) & Không; mọi thay đổi gói được trong một document \\ \hline
+T4 & Dữ liệu được kết nối, thống kê với dữ liệu khác thế nào? & Thường xuyên JOIN, thống kê toàn hệ thống & Thường đọc trọn một đối tượng, ít kết nối \\ \hline
+T5 & Khối lượng ghi và tốc độ tăng trưởng? & Tăng theo thời gian, cần lưu trữ dài hạn, có thể partition & Ghi rất nhiều, có thể bỏ dữ liệu cũ, cần nén tốt \\ \hline
+T6 & Mất dữ liệu thì hậu quả ra sao? & Nghiêm trọng (tiền, đơn hàng): cần khôi phục tới từng thời điểm & Chấp nhận được hoặc tạo lại được \\ \hline
+\end{tabular}
+\caption{Tiêu chí lựa chọn DBMS cho từng loại dữ liệu}
+\label{tab:criteria}
+\end{table}
+
+\subsection{Yêu cầu dữ liệu và phân bổ giữa hai DBMS}
+\label{sec:data-placement}
+Áp dụng 6 tiêu chí ở bảng~\ref{tab:criteria} cho từng nhóm dữ liệu của BKMart.
+{\small
+\begin{longtable}{|L{2.4cm}|L{4.6cm}|C{1.7cm}|L{5.1cm}|}
+\caption{Phân bổ dữ liệu giữa Oracle và MongoDB và lý do lựa chọn}\label{tab:placement}\\
+\hline
+\rowcolor{gray!15}\textbf{Dữ liệu} & \textbf{Đặc điểm (theo tiêu chí)} & \textbf{Chọn} & \textbf{Vì sao không chọn DBMS kia} \\ \hline
+\endfirsthead
+\multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Dữ liệu} & \textbf{Đặc điểm (theo tiêu chí)} & \textbf{Chọn} & \textbf{Vì sao không chọn DBMS kia} \\ \hline
+\endhead
+Người dùng, shop, danh mục &
+  T1: cấu trúc cố định. T2: cần UNIQUE (email, tên shop), được đơn hàng, sản phẩm, voucher tham chiếu bằng khóa ngoại.
+  T3: mở shop phải đồng thời tạo shop và đổi vai trò người dùng. Danh mục là cây cha -- con. &
+  Oracle & MongoDB không có khóa ngoại: xóa một shop vẫn để lại sản phẩm, đơn hàng ``mồ côi''. Mở shop sẽ cần transaction nhiều document.
+  Cây danh mục truy vấn tự nhiên hơn bằng \code{CONNECT BY}. \\ \hline
+Sản phẩm -- phần cốt lõi (giá, tồn kho, số đã bán, trạng thái) &
+  T2: cần \code{CHECK (stock >= 0)}, khóa ngoại tới shop và danh mục. T3: tồn kho bị trừ trong cùng transaction với tạo đơn.
+  T4: được JOIN khi tìm kiếm, thống kê. &
+  Oracle & Nếu tồn kho ở MongoDB, mỗi lần đặt hàng phải chạy transaction xuyên hai DBMS, không còn ACID. Không có CHECK ở mức DBMS
+  để chặn bán âm kho khi có lỗi đồng thời. \\ \hline
+Sản phẩm -- phần mô tả (thuộc tính, biến thể, ảnh, nhãn) &
+  T1: mỗi ngành hàng một bộ thuộc tính (laptop có CPU/RAM, áo có size/chất liệu), biến thể là mảng. T4: thường đọc trọn
+  cả khối ở trang chi tiết, ít kết nối. T3: chỉ người bán của sản phẩm sửa. &
+  MongoDB & Trong Oracle phải chọn giữa EAV (tốn chỗ, mất kiểu, truy vấn phức tạp), mỗi ngành một bảng (thêm ngành hàng phải tạo bảng,
+  thêm thuộc tính phải \code{ALTER TABLE}) hoặc cột JSON (index phải biết trước đường dẫn). \\ \hline
+Đơn hàng, chi tiết đơn, thanh toán, voucher &
+  T2: ràng buộc tiền tệ \code{total = subtotal - discount + shipping\_fee}, khóa ngoại tới người mua, shop, sản phẩm.
+  T3: đặt hàng ghi 4 bảng cùng lúc. T4: thống kê doanh thu cần JOIN và hàm gộp trên toàn bộ dữ liệu. T5: tăng đều theo thời gian.
+  T6: là dữ liệu tiền, không được mất. &
+  Oracle & MongoDB không kiểm tra được ràng buộc giữa nhiều document; thống kê toàn sàn bằng \code{\$lookup} chậm; không có Flashback
+  để sửa nhanh lỗi thao tác trên dữ liệu tiền. \\ \hline
+Flash sale &
+  T3: nhiều người mua cùng lúc một số suất có hạn; mua thành công phải tạo đơn và trừ suất trong một transaction.
+  T2: cần \code{CHECK (sold <= quantity)} và mỗi người một suất (khóa chính ghép). &
+  Oracle & Đơn hàng đã ở Oracle nên giữ flash sale cùng chỗ để mua hàng là một transaction duy nhất; khóa mức dòng
+  (\code{SELECT ... FOR UPDATE}) không có tương đương trực tiếp trong MongoDB. \\ \hline
+Đánh giá &
+  T1: có ảnh, phản hồi của shop (lồng bên trong). T4: đọc theo sản phẩm, thống kê số sao bằng gom nhóm. T5: số lượng lớn, tăng nhanh.
+  T6: mất vài đánh giá không ảnh hưởng tiền. &
+  MongoDB & Không cần ràng buộc chặt; phần phản hồi lồng nhau và thống kê theo sản phẩm hợp với document + aggregation.
+  Điểm trung bình được lưu đệm sang \code{PRODUCTS.rating\_avg} để Oracle lọc theo số sao mà không cần kết nối hai DBMS. \\ \hline
+Giỏ hàng &
+  T1: danh sách món thay đổi liên tục. T3: mọi thao tác chỉ chạm vào giỏ của một người. T4: luôn đọc cả giỏ. T6: dữ liệu tạm. &
+  MongoDB & Trong Oracle cần bảng giỏ + bảng chi tiết giỏ và nhiều lệnh nhỏ; với MongoDB một document nhúng \code{items}
+  cho phép mỗi thao tác là một lệnh nguyên tử. \\ \hline
+Nhật ký hoạt động, lịch sử sao lưu &
+  T1: nội dung (\code{meta}) khác nhau theo loại sự kiện. T5: ghi rất nhiều, dữ liệu cũ có thể bỏ. T6: không quan trọng bằng dữ liệu tiền. &
+  MongoDB & Ghi nhiều và cấu trúc tự do hợp với document; nén mặc định và TTL index giúp tự dọn dữ liệu cũ. \\ \hline
+\end{longtable}
+}
+
+Phân bổ này là \emph{giả thuyết ban đầu}, dựa trên lý thuyết. Các thí nghiệm ở chương~\ref{sec:topics} được thiết kế để kiểm chứng từng
+lập luận trên bằng số liệu, và mục~\ref{sec:verify} đối chiếu lại toàn bộ quyết định sau khi có kết quả.
+
+\subsection{Bộ dữ liệu mẫu}
+Script \code{database/seed/seed.js} sinh dữ liệu tiếng Việt bằng thư viện Faker với \emph{hạt giống cố định}, nên
+mỗi lần chạy \code{npm run db:reset} đều ra đúng cùng một bộ dữ liệu (cả nhóm cùng thấy ``sản phẩm số 1'').
+Toàn bộ phần ghi Oracle chạy trong một transaction và chỉ \code{COMMIT} khi mọi bước thành công.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{2.2cm}|L{12.8cm}|}
+\hline
+\rowcolor{gray!15}\textbf{DBMS} & \textbf{Số lượng} \\ \hline
+Oracle & 551 người dùng (1 admin, 50 người bán, 500 người mua), 50 shop, 27 danh mục (8 gốc, 19 con), 2.000 sản phẩm,
+  17 voucher, 5.000 đơn hàng trải đều 12 tháng, 7.640 dòng chi tiết đơn, 5.000 thanh toán, 6 đợt flash sale \\ \hline
+MongoDB & 2.000 \code{product\_details}, khoảng 3.500 \code{reviews}, 120 \code{carts}, 3.000 \code{activity\_logs} \\ \hline
+\end{tabular}
+\caption{Dữ liệu mẫu của ứng dụng}
+\end{table}
+
+\subsection{Đối chiếu 8 loại truy vấn -- cập nhật}
+\label{sec:query-types}
+Bảng dưới đây ghi một truy vấn cụ thể trong mã nguồn cho mỗi loại mà đề yêu cầu. Nội dung câu lệnh được trình bày
+ở mục~\ref{sec:queries}.
+
+{\small
+\begin{longtable}{|L{2.9cm}|L{8.0cm}|L{4.0cm}|}
+\caption{Đối chiếu 8 loại truy vấn -- cập nhật}\\
+\hline
+\rowcolor{gray!15}\textbf{Loại} & \textbf{Ví dụ trong BKMart} & \textbf{Vị trí trong mã nguồn} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Loại} & \textbf{Ví dụ trong BKMart} & \textbf{Vị trí trong mã nguồn} \\ \hline
+\endhead
+(a) Insert & Người bán đăng sản phẩm mới: \code{INSERT INTO products ... RETURNING product\_id} rồi \code{replaceOne} vào \code{product\_details} & F1 -- \code{seller-products} \\ \hline
+(b) Delete & Xóa sản phẩm chưa có đơn hàng (Oracle) và xóa document chi tiết (Mongo); xóa danh mục rỗng & F1, F2 \\ \hline
+(c) Update & Đổi trạng thái sản phẩm; khóa shop; đổi \code{role} BUYER $\rightarrow$ SELLER khi mở shop & F1, F2 \\ \hline
+(d) Truy vấn 1 điều kiện & Danh sách sản phẩm của một shop: \code{WHERE p.shop\_id = :shopId} & F1 \\ \hline
+(e) Truy vấn điều kiện kết hợp & Lọc theo danh mục, trạng thái, khoảng giá, số sao, còn hàng; tìm theo tên & F3, F1 \\ \hline
+(f) Truy vấn có join & Danh sách shop kèm chủ shop, số sản phẩm, số đơn, doanh thu (\code{shops} JOIN \code{users} LEFT JOIN 2 bảng dẫn xuất) & F2 \\ \hline
+(g) Truy vấn có subquery & Số sản phẩm của từng danh mục (subquery tương quan trong cây \code{CONNECT BY}); kiểm tra danh mục lá bằng \code{NOT EXISTS}; chặn xóa sản phẩm đã có đơn & F2, F1 \\ \hline
+(h) Truy vấn có hàm gộp & Doanh thu đã giao của từng shop (\code{SUM(CASE ...) GROUP BY}); đếm sản phẩm theo trạng thái; phân bố 1--5 sao bằng \code{\$group} & F2, F1, F4 \\ \hline
+\end{longtable}
+}

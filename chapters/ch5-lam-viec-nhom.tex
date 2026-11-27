@@ -1,0 +1,99 @@
+% ================= 5 =================
+\section{Làm việc nhóm}
+\label{sec:team}
+
+\subsection{Phân công}
+{\small
+\begin{longtable}{|c|L{2.6cm}|L{2.6cm}|L{1.6cm}|L{4.2cm}|C{1.5cm}|}
+\caption{Phân công công việc}\\
+\hline
+\rowcolor{gray!15}\textbf{TV} & \textbf{Thành viên} & \textbf{Chủ đề} & \textbf{Chức năng} & \textbf{Việc chung} & \textbf{Đóng góp} \\ \hline
+\endfirsthead
+\multicolumn{6}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{TV} & \textbf{Thành viên} & \textbf{Chủ đề} & \textbf{Chức năng} & \textbf{Việc chung} & \textbf{Đóng góp} \\ \hline
+\endhead
+1 & Nguyễn Đức Phương \newline 2312749 \newline (nhóm trưởng) & Storage; Backup \& recovery (bonus) & F1, F2 &
+  Dự án nền (Docker, schema, seed, backend và frontend nền), ERD, công cụ chạy thí nghiệm, ghép báo cáo, nộp bài & 25\% \\ \hline
+2 & Đặng Hoàng Thành \newline 2313109 & Indexing; Query processing (bonus) & F3, F4 &
+  Sinh dữ liệu lớn (\code{database/\allowbreak seed/\allowbreak big.js}), công cụ benchmark dùng chung (\code{topics/\allowbreak\_tools/\allowbreak bench.mjs}) & 25\% \\ \hline
+3 & Nguyễn Mạnh Huy \newline 2311191 & Transaction & F5, F6, F7 & Tài liệu API (Postman), chương Ứng dụng & 25\% \\ \hline
+4 & Lê Sĩ Nhật Quang \newline 2312791 & Concurrency control & F8, F9 & Hoàn thiện giao diện, slide & 25\% \\ \hline
+\end{longtable}
+}
+\noindent Cả nhóm thống nhất mức đóng góp ngang nhau.
+
+\subsection{Quy trình làm việc}
+\begin{itemize}[noitemsep]
+  \item \textbf{Mã nguồn:} repository GitHub \code{Duckphuong/BKMart}. Nhóm trưởng dựng dự án nền trên \code{main}; mỗi thành viên làm
+        trên nhánh riêng và gộp vào \code{main} qua Pull Request có người xem lại.
+  \item \textbf{Quy tắc chung:} không sửa \code{01\_schema.sql}, thay đổi schema bằng file migration mới (vd \code{12\_search\_indexes.sql}
+        của TV2); chỉ \emph{thêm} vào các file dùng chung (\code{app.js}, \code{smoke-test.js}); mọi câu SQL dùng bind variable;
+        dữ liệu thí nghiệm có tiền tố \code{exp\_}.
+  \item \textbf{Tài liệu nội bộ:} trang phân công chi tiết (\code{docs/phan-cong.html}) và bản đồ việc theo file
+        (\code{docs/viec-tung-thanh-vien.html}) ghi rõ mỗi người tạo/sửa file nào và đầu ra cần có.
+  \item \textbf{Mẫu viết chủ đề:} \code{topics/\_TEMPLATE.md} gồm 7 mục (lý thuyết, môi trường, kịch bản, thực hiện trên Oracle,
+        trên MongoDB, so sánh, kết luận), giúp các mục 3.1--3.6 đồng nhất.
+\end{itemize}
+
+\subsection{Tiến độ thực tế theo lịch sử commit}
+{\small
+\begin{longtable}{|L{2.0cm}|L{1.7cm}|L{3.3cm}|L{6.8cm}|}
+\caption{Tiến độ thực tế theo lịch sử commit}\\
+\hline
+\rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
+\endfirsthead
+\multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
+\endhead
+19/10/2026 & TV1 & \code{main} & Khởi tạo repo; dự án nền: Docker Oracle + MongoDB, schema, seed, backend MVC, frontend \\ \hline
+19/10/2026 & TV1 & \code{Duckphuong}, PR \#1 & F1, F2; chủ đề Storage và Backup \& recovery kèm kết quả đo \\ \hline
+19/10/2026 & TV1 & \code{main} & Hướng dẫn chạy hai DBMS; bản đồ việc của từng thành viên \\ \hline
+01/11/2026 & TV3 & \code{tv-3-Transaction} & F5 giỏ hàng (API + giao diện); chủ đề Transaction trên Oracle (kịch bản K1--K4) \\ \hline
+08/11/2026 & TV2 & \code{tv2/indexing}, PR \#2 & F3, F4; chủ đề Indexing và Query processing; dữ liệu lớn và công cụ benchmark \\ \hline
+10/11/2026 & TV1 & \code{main} & Gộp PR \#2 \\ \hline
+13/11/2026 & TV3 & \code{tv-3-Transaction} & Cập nhật nhánh theo \code{main}; F6, F7 (checkout, đơn hàng, hủy đơn, outbox dọn giỏ);
+  viết lại chủ đề Transaction trên cả hai DBMS (atomicity, savepoint, durability sau \code{docker kill}, benchmark 1.000 lượt);
+  Postman, ảnh chụp màn hình, test tự động \\ \hline
+14/11/2026 & TV4 & \code{tv4} & F8 flash sale, F9 thống kê (API + giao diện, biểu đồ); chủ đề Concurrency control: demo hai phiên Oracle,
+  script MongoDB, load test 200 yêu cầu \\ \hline
+25/11/2026 & TV4 & \code{tv4}, PR \#5 & Gộp F8, F9 và chủ đề Concurrency control vào \code{main} \\ \hline
+25/11/2026 & TV1 & \code{tv-3-Transaction} & Gộp F5--F7 và chủ đề Transaction vào \code{main}; giải quyết xung đột ở \code{app.js},
+  \code{smoke-test.js} bằng cách giữ cả hai phía; chạy lại toàn bộ kiểm thử (61/61) và sửa nút xác nhận hủy đơn bị mất màu \\ \hline
+\end{longtable}
+}
+
+\subsection{Biên bản họp}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{3.0cm}|L{11.8cm}|}
+\hline
+\rowcolor{gray!15}\multicolumn{2}{|l|}{\textbf{Biên bản họp \#1 -- 19/10/2026: khởi động và phân công}} \\ \hline
+Tham dự & Đủ 4 thành viên: Nguyễn Đức Phương (chủ trì), Đặng Hoàng Thành, Nguyễn Mạnh Huy, Lê Sĩ Nhật Quang \\ \hline
+Nội dung & Phân tích đề bài; chọn đề tài sàn TMĐT \textit{BKMart}; chọn cặp DBMS Oracle + MongoDB; thống nhất 9 chức năng và 6 chủ đề
+  (4 bắt buộc + 2 bonus) \\ \hline
+Quyết định & Dữ liệu giao dịch, tiền bạc ở Oracle, dữ liệu mô tả và nhật ký ở MongoDB; TV1 dựng dự án nền trên \code{main};
+  mỗi người làm trên nhánh riêng, gộp qua Pull Request; chỉ thêm vào file dùng chung, đổi schema bằng file migration mới \\ \hline
+Giao việc & TV1: dự án nền, F1, F2, Storage, Backup \& recovery. TV2: F3, F4, Indexing, Query processing. TV3: F5--F7, Transaction.
+  TV4: F8, F9, Concurrency control. Hạn nộp code vào nhánh: giữa tháng 11/2026 \\ \hline
+\end{tabular}
+\caption{Biên bản họp \#1}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{3.0cm}|L{11.8cm}|}
+\hline
+\rowcolor{gray!15}\multicolumn{2}{|l|}{\textbf{Biên bản họp \#2 -- 25/11/2026: gộp mã nguồn và hoàn thiện}} \\ \hline
+Tham dự & Đủ 4 thành viên \\ \hline
+Nội dung & Rà tiến độ theo lịch sử commit: cả 4 nhánh đã xong phần việc; xem lại PR \#5 (TV4) và nhánh \code{tv-3-Transaction} (TV3);
+  xử lý xung đột ở \code{app.js}, \code{smoke-test.js}; chạy lại toàn bộ kiểm thử và thử giao diện trên trình duyệt \\ \hline
+Quyết định & Gộp PR \#5 và nhánh TV3 vào \code{main}, giữ cả hai phía ở phần xung đột; số liệu báo cáo lấy từ thư mục \code{results/}
+  của từng chủ đề; mức đóng góp ngang nhau 25\% \\ \hline
+Giao việc & TV1: ghép và hoàn thiện báo cáo. TV2, TV3, TV4: rà lại mục chủ đề và chức năng của mình trong báo cáo.
+  TV4: slide thuyết trình. Cả nhóm: tập demo trước buổi thuyết trình \\ \hline
+\end{tabular}
+\caption{Biên bản họp \#2}
+\end{table}
