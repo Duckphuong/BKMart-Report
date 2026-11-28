@@ -75,7 +75,7 @@ Tính đúng đắn & Đếm số dòng trước/sau thao tác; khẳng định 
 \end{table}
 
 \needspace{14\baselineskip}
-Thủ tục đo thời gian dùng chung phía Oracle (các chủ đề dùng cùng một khuôn, chỉ khác tên thủ tục):
+Thủ tục đo thời gian dùng chung phía Oracle:
 \begin{lstlisting}[language=OracleSQL]
 CREATE OR REPLACE PROCEDURE exp_bench(p_label VARCHAR2, p_sql VARCHAR2, p_runs PLS_INTEGER DEFAULT 5) AS
   t0 TIMESTAMP; n NUMBER; total NUMBER := 0; d INTERVAL DAY TO SECOND;
@@ -100,10 +100,13 @@ function bench(label, fn, runs = 5) {
 bench("Q1", () => db.exp_products.countDocuments({ category: "laptop", "attributes.ram": "16GB" }));
 \end{lstlisting}
 
-\noindent\textbf{Lưu ý về độ tin cậy.} (1) Lần chạy đầu bị loại để mọi phép đo cùng ở trạng thái bộ đệm ``nóng''.
+\noindent\textbf{Lưu ý về độ tin cậy.} 
+(1) Lần chạy đầu bị loại để mọi phép đo cùng ở trạng thái bộ đệm ``nóng''.
 (2) Truy vấn được bọc trong \code{SELECT COUNT(*) FROM (...)} để không tính thời gian chuyển kết quả ra màn hình; điều kiện
-lọc vẫn được tính đủ. (3) Đo dung lượng Oracle theo segment là dung lượng \emph{đã cấp phát} (theo extent), nên bảng rất nhỏ
-có thể hiện lớn hơn dữ liệu thật. (4) Các thí nghiệm có tính ngẫu nhiên (mã lô sinh bằng \code{DBMS\_RANDOM}) chạy lại sẽ lệch
+lọc vẫn được tính đủ. 
+(3) Đo dung lượng Oracle theo segment là dung lượng \emph{đã cấp phát} (theo extent), nên bảng rất nhỏ
+có thể hiện lớn hơn dữ liệu thật. 
+(4) Các thí nghiệm có tính ngẫu nhiên (mã lô sinh bằng \code{DBMS\_RANDOM}) chạy lại sẽ lệch
 vài phần trăm; các thí nghiệm còn lại cho cùng kết quả mỗi lần chạy, sai khác chỉ do thời gian đo.
 
 % ---------------------------------------------------------------

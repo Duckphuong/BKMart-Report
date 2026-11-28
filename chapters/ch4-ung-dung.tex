@@ -49,7 +49,7 @@ Quản lý mã nguồn & GitHub, mỗi thành viên một nhánh, gộp vào \co
 \subsection{Thiết kế cơ sở dữ liệu}
 
 \subsubsection{Phần Oracle}
-Schema gồm 10 bảng nghiệp vụ, cộng bảng \code{CHECKOUT\_REQUESTS} do TV3 thêm bằng migration \code{13\_checkout\_requests.sql}. Ràng buộc nghiệp vụ được đặt ngay trong CSDL để dù mã nguồn có lỗi, DBMS vẫn chặn được dữ liệu sai:
+Schema gồm 10 bảng nghiệp vụ. Ràng buộc nghiệp vụ được đặt ngay trong CSDL để dù mã nguồn có lỗi, DBMS vẫn chặn được dữ liệu sai:
 \code{CHECK (stock >= 0)}, \code{CHECK (sold BETWEEN 0 AND quantity)}, \code{CHECK (used\_count BETWEEN 0 AND quantity)},
 \code{CHECK (total = subtotal - discount + shipping\_fee)}, UNIQUE cho email và tên shop. Mọi khóa ngoại đều có index để tránh
 khóa cả bảng con khi sửa bảng cha.
@@ -93,7 +93,7 @@ khóa cả bảng con khi sửa bảng cha.
 
 Một số quyết định thiết kế:
 \begin{itemize}[noitemsep]
-  \item \textbf{Mỗi đơn thuộc đúng một shop.} Giỏ hàng có hàng của 3 shop sẽ tạo 3 đơn trong cùng một transaction, giống Shopee;
+  \item \textbf{Mỗi đơn thuộc đúng một shop.} Giỏ hàng có hàng của 3 shop sẽ tạo 3 đơn trong cùng một transaction;
         người bán chỉ thấy đơn của mình và thống kê theo shop đơn giản hơn.
   \item \textbf{\code{ORDER\_ITEMS} lưu \code{unit\_price} và \code{product\_name} tại thời điểm mua} vì người bán có thể đổi giá/tên sau đó.
   \item \textbf{\code{FLASH\_SALE\_PURCHASES} có khóa chính \code{(flash\_sale\_id, user\_id)}}: mỗi người mua tối đa một suất mỗi đợt.
