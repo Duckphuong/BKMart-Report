@@ -36,33 +36,33 @@
         trên MongoDB, so sánh, kết luận), giúp các mục 3.1--3.6 đồng nhất.
 \end{itemize}
 
-\subsection{Tiến độ thực tế theo lịch sử commit}
-{\small
-\begin{longtable}{|L{2.0cm}|L{1.7cm}|L{3.3cm}|L{6.8cm}|}
-\caption{Tiến độ thực tế theo lịch sử commit}\\
-\hline
-\rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
-\endfirsthead
-\multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
-\hline
-\rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
-\endhead
-19/10/2026 & TV1 & \code{main} & Khởi tạo repo; dự án nền: Docker Oracle + MongoDB, schema, seed, backend MVC, frontend \\ \hline
-19/10/2026 & TV1 & \code{Duckphuong}, PR \#1 & F1, F2; chủ đề Storage và Backup \& recovery kèm kết quả đo \\ \hline
-19/10/2026 & TV1 & \code{main} & Hướng dẫn chạy hai DBMS; bản đồ việc của từng thành viên \\ \hline
-01/11/2026 & TV3 & \code{tv-3-Transaction} & F5 giỏ hàng (API + giao diện); chủ đề Transaction trên Oracle (kịch bản K1--K4) \\ \hline
-08/11/2026 & TV2 & \code{tv2/indexing}, PR \#2 & F3, F4; chủ đề Indexing và Query processing; dữ liệu lớn và công cụ benchmark \\ \hline
-10/11/2026 & TV1 & \code{main} & Gộp PR \#2 \\ \hline
-13/11/2026 & TV3 & \code{tv-3-Transaction} & Cập nhật nhánh theo \code{main}; F6, F7 (checkout, đơn hàng, hủy đơn, outbox dọn giỏ);
-  viết lại chủ đề Transaction trên cả hai DBMS (atomicity, savepoint, durability sau \code{docker kill}, benchmark 1.000 lượt);
-  Postman, ảnh chụp màn hình, test tự động \\ \hline
-14/11/2026 & TV4 & \code{tv4} & F8 flash sale, F9 thống kê (API + giao diện, biểu đồ); chủ đề Concurrency control: demo hai phiên Oracle,
-  script MongoDB, load test 200 yêu cầu \\ \hline
-25/11/2026 & TV4 & \code{tv4}, PR \#5 & Gộp F8, F9 và chủ đề Concurrency control vào \code{main} \\ \hline
-25/11/2026 & TV1 & \code{tv-3-Transaction} & Gộp F5--F7 và chủ đề Transaction vào \code{main}; giải quyết xung đột ở \code{app.js},
-  \code{smoke-test.js} bằng cách giữ cả hai phía; chạy lại toàn bộ kiểm thử (61/61) và sửa nút xác nhận hủy đơn bị mất màu \\ \hline
-\end{longtable}
-}
+% \subsection{Tiến độ thực tế theo lịch sử commit}
+% {\small
+% \begin{longtable}{|L{2.0cm}|L{1.7cm}|L{3.3cm}|L{6.8cm}|}
+% \caption{Tiến độ thực tế theo lịch sử commit}\\
+% \hline
+% \rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
+% \endfirsthead
+% \multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
+% \hline
+% \rowcolor{gray!15}\textbf{Ngày} & \textbf{Người thực hiện} & \textbf{Nhánh / PR} & \textbf{Nội dung} \\ \hline
+% \endhead
+% 19/10/2026 & TV1 & \code{main} & Khởi tạo repo; dự án nền: Docker Oracle + MongoDB, schema, seed, backend MVC, frontend \\ \hline
+% 19/10/2026 & TV1 & \code{Duckphuong}, PR \#1 & F1, F2; chủ đề Storage và Backup \& recovery kèm kết quả đo \\ \hline
+% 19/10/2026 & TV1 & \code{main} & Hướng dẫn chạy hai DBMS; bản đồ việc của từng thành viên \\ \hline
+% 01/11/2026 & TV3 & \code{tv-3-Transaction} & F5 giỏ hàng (API + giao diện); chủ đề Transaction trên Oracle (kịch bản K1--K4) \\ \hline
+% 08/11/2026 & TV2 & \code{tv2/indexing}, PR \#2 & F3, F4; chủ đề Indexing và Query processing; dữ liệu lớn và công cụ benchmark \\ \hline
+% 10/11/2026 & TV1 & \code{main} & Gộp PR \#2 \\ \hline
+% 13/11/2026 & TV3 & \code{tv-3-Transaction} & Cập nhật nhánh theo \code{main}; F6, F7 (checkout, đơn hàng, hủy đơn, outbox dọn giỏ);
+%   viết lại chủ đề Transaction trên cả hai DBMS (atomicity, savepoint, durability sau \code{docker kill}, benchmark 1.000 lượt);
+%   Postman, ảnh chụp màn hình, test tự động \\ \hline
+% 14/11/2026 & TV4 & \code{tv4} & F8 flash sale, F9 thống kê (API + giao diện, biểu đồ); chủ đề Concurrency control: demo hai phiên Oracle,
+%   script MongoDB, load test 200 yêu cầu \\ \hline
+% 25/11/2026 & TV4 & \code{tv4}, PR \#5 & Gộp F8, F9 và chủ đề Concurrency control vào \code{main} \\ \hline
+% 25/11/2026 & TV1 & \code{tv-3-Transaction} & Gộp F5--F7 và chủ đề Transaction vào \code{main}; giải quyết xung đột ở \code{app.js},
+%   \code{smoke-test.js} bằng cách giữ cả hai phía; chạy lại toàn bộ kiểm thử (61/61) và sửa nút xác nhận hủy đơn bị mất màu \\ \hline
+% \end{longtable}
+% }
 
 \subsection{Biên bản họp}
 
