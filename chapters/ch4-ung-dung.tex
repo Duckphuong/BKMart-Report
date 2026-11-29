@@ -1,355 +1,623 @@
+% Chuong 4 -- ban viet lai, doi chieu main a3efa40 ngay 28/11/2026.
+% Day la section fragment de \input vao bao cao hien co, khong phai document doc lap.
+% Preamble can: graphicx, array, longtable, xcolor/colortbl, tikz, listings, enumitem.
+% TikZ libraries: arrows.meta, positioning, fit, backgrounds.
+% Giu macro \code va ngon ngu listings OracleSQL cua bao cao goc.
+% Bien dich tu docs/report, hoac them screenshots/ vao graphicspath cua bao cao.
+% So lieu tu lan kiem chung main 28/11; log trong verification-20261128/.
+
 % ================= 4 =================
 \section{Ứng dụng BKMart}
 \label{sec:app}
 
-\subsection{Kiến trúc}
-Ứng dụng theo kiến trúc client -- server nhiều tầng. Trình duyệt chạy giao diện React; mọi yêu cầu \code{/api/*} đi tới
-backend Node.js/Express. Backend tổ chức theo mô hình MVC thành bốn tầng trong mỗi module:
-\code{routes} (khai báo URL, xác thực, kiểm tra dữ liệu vào) $\rightarrow$ \code{controller} (đọc yêu cầu, trả JSON)
-$\rightarrow$ \code{service} (nghiệp vụ, quyết định transaction) $\rightarrow$ \code{repository} (câu lệnh SQL và lệnh MongoDB).
-Hai DBMS chạy trong Docker.
+BKMart là ứng dụng thương mại điện tử gồm ba nhóm người dùng: người mua, người bán và quản trị viên.
+Người mua tìm kiếm sản phẩm, quản lý giỏ hàng, đặt hàng và theo dõi đơn; người bán quản lý sản phẩm
+và xử lý đơn của shop; quản trị viên quản lý danh mục, shop, chương trình flash sale và số liệu toàn sàn.
+Ứng dụng là môi trường vận dụng các chủ đề cơ sở dữ liệu đã nghiên cứu vào một quy trình nghiệp vụ
+thống nhất, trong đó tính đúng đắn của tồn kho, đơn hàng và thanh toán được đặt lên trước các tối ưu hiệu năng.
 
-\begin{figure}[H]
+Oracle lưu dữ liệu giao dịch và các quan hệ cần ràng buộc chặt chẽ. MongoDB lưu dữ liệu có cấu trúc
+linh hoạt hoặc phù hợp với mô hình document. Việc sử dụng hai DBMS được quyết định theo đặc điểm
+của từng nhóm dữ liệu, đồng thời đòi hỏi ứng dụng xử lý rõ các tình huống ghi thành công ở một DBMS
+nhưng thất bại ở DBMS còn lại.
+
+\subsection{Kiến trúc và công nghệ}
+
+Ứng dụng sử dụng kiến trúc client--server. Giao diện React giao tiếp với backend Node.js/Express
+thông qua HTTP và JSON; các API được đặt dưới tiền tố \code{/api}. Backend tổ chức theo module,
+với chuỗi xử lý gồm \code{routes}, \code{controller}, \code{service} và \code{repository}.
+Tầng routes khai báo endpoint, kiểm tra token, quyền truy cập và dữ liệu đầu vào. Controller tiếp nhận
+dữ liệu đã kiểm tra và trả response. Service thực hiện nghiệp vụ, xác định phạm vi transaction và phối hợp
+các nguồn dữ liệu. Repository chứa câu lệnh SQL hoặc MongoDB tương ứng.
+
+\begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[
-  box/.style={draw, rounded corners=3pt, align=center, minimum height=1.0cm, font=\small, fill=white},
-  layer/.style={draw=black!30, dashed, rounded corners=6pt, inner sep=8pt},
-  arr/.style={-{Stealth[length=2.5mm]}, thick}
+  box/.style={draw, rounded corners=3pt, align=center, font=\small,
+              minimum height=1.0cm, inner sep=7pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  layer/.style={draw=black!35, dashed, rounded corners=5pt, inner sep=9pt}
 ]
-\node[box, minimum width=3.4cm] (browser) {Trình duyệt\\React 18 + Vite\\(localhost:5173)};
-\node[box, minimum width=7.2cm, right=2.4cm of browser] (api) {Express 5 (localhost:4000/api)\\
-  \footnotesize routes $\rightarrow$ controller $\rightarrow$ service $\rightarrow$ repository};
-\node[box, minimum width=3.0cm, below left=1.3cm and -2.6cm of api, fill=orange!10] (ora) {Oracle 26ai Free\\\footnotesize PDB FREEPDB1\\\footnotesize cổng 1521};
-\node[box, minimum width=3.0cm, below right=1.3cm and -2.6cm of api, fill=green!10] (mongo) {MongoDB 7.0\\\footnotesize replica set rs0\\\footnotesize cổng 27017};
-\draw[arr] (browser) -- node[above,font=\footnotesize]{HTTP/JSON} node[below,font=\footnotesize]{JWT} (api);
-\draw[arr] (api) -- node[left,font=\footnotesize]{\code{oracledb} (Thin, pool)} (ora);
-\draw[arr] (api) -- node[right,font=\footnotesize]{\code{mongodb} driver} (mongo);
+\node[box, minimum width=5.7cm] (browser) {Trình duyệt: React + React Router\\Vite: cổng 5173};
+\node[box, below=1.0cm of browser, minimum width=10.6cm] (api)
+  {Node.js/Express: cổng 4000, tiền tố \texttt{/api}\\
+   routes $\rightarrow$ controller $\rightarrow$ service $\rightarrow$ repository};
+\node[box, below left=1.2cm and -1.4cm of api, fill=orange!10, minimum width=4.0cm] (oracle)
+  {Oracle Free\\PDB \texttt{FREEPDB1}, cổng 1521\\Dữ liệu giao dịch};
+\node[box, below right=1.2cm and -1.4cm of api, fill=green!10, minimum width=4.0cm] (mongo)
+  {MongoDB 7.0\\Replica set \texttt{rs0}, cổng 27017\\Dữ liệu document};
+\draw[arr] (browser) -- node[right, font=\footnotesize]{HTTP/JSON; JWT khi cần xác thực} (api);
+\draw[arr] (api.south west) ++(1.6,0) -- node[left, font=\footnotesize]{\texttt{oracledb}: Thin, pool} (oracle.north);
+\draw[arr] (api.south east) ++(-1.6,0) -- node[right, font=\footnotesize]{Driver \texttt{mongodb}} (mongo.north);
 \begin{scope}[on background layer]
-  \node[layer, fit=(ora)(mongo), label={[font=\footnotesize]below:Docker Compose}] {};
+  \node[layer, fit=(oracle)(mongo), label={[font=\footnotesize]below:Hai DBMS chạy trong Docker, có volume lưu dữ liệu}] {};
 \end{scope}
 \end{tikzpicture}
-\caption{Kiến trúc tổng thể của BKMart}
+\caption{Kiến trúc tổng thể và cổng chạy mặc định của BKMart}
+\label{fig:bkmart-architecture}
 \end{figure}
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{|L{3.0cm}|L{12.0cm}|}
-\hline
-\rowcolor{gray!15}\textbf{Thành phần} & \textbf{Công nghệ} \\ \hline
-Giao diện & React 18, React Router 6, Vite 5; CSS thuần dựa trên các biến màu dùng chung \\ \hline
-API & Node.js, Express 5, \code{zod} (kiểm tra dữ liệu vào), \code{jsonwebtoken} (JWT), \code{bcryptjs} (băm mật khẩu) \\ \hline
-Truy cập dữ liệu & \code{oracledb} 6 (Thin mode, connection pool, bind variable), driver \code{mongodb} 6 (không dùng ODM, để thấy rõ lệnh thật) \\ \hline
-CSDL & Oracle AI Database 26ai Free (image \code{gvenzl/oracle-free:23}), MongoDB 7.0 replica set một node \\ \hline
-Dữ liệu mẫu & \code{@faker-js/faker} với hạt giống cố định \\ \hline
-Quản lý mã nguồn & GitHub, mỗi thành viên một nhánh, gộp vào \code{main} qua Pull Request \\ \hline
-\end{tabular}
-\caption{Công nghệ sử dụng}
-\end{table}
+React 18, React Router 6 và Vite 5 được sử dụng cho giao diện; các trang chia sẻ bộ CSS và các
+thành phần hiển thị trạng thái tải, lỗi, phân trang, hộp thoại xác nhận. Backend sử dụng Express 5,
+\code{zod} để kiểm tra dữ liệu, \code{jsonwebtoken} cho JWT và \code{bcryptjs} để băm mật khẩu.
+Driver \code{oracledb} chạy ở Thin mode và sử dụng connection pool; MongoDB được truy cập trực tiếp
+qua driver \code{mongodb}, giúp thể hiện rõ các phép cập nhật và aggregation được dùng trong bài tập.
+Dữ liệu mẫu được sinh bằng \code{@faker-js/faker} với hạt giống cố định.
 
-\subsection{Thiết kế cơ sở dữ liệu}
+JWT xác định danh tính và vai trò, nhưng quyền thao tác còn được giới hạn ở truy vấn dữ liệu.
+Người mua chỉ được truy cập đơn của mình; người bán chỉ được xử lý dữ liệu thuộc shop mình sở hữu.
+ID người dùng hoặc shop do client gửi không thay thế việc kiểm tra quyền ở backend.
 
-\subsubsection{Phần Oracle}
-Schema gồm 10 bảng nghiệp vụ. Ràng buộc nghiệp vụ được đặt ngay trong CSDL để dù mã nguồn có lỗi, DBMS vẫn chặn được dữ liệu sai:
-\code{CHECK (stock >= 0)}, \code{CHECK (sold BETWEEN 0 AND quantity)}, \code{CHECK (used\_count BETWEEN 0 AND quantity)},
-\code{CHECK (total = subtotal - discount + shipping\_fee)}, UNIQUE cho email và tên shop. Mọi khóa ngoại đều có index để tránh
-khóa cả bảng con khi sửa bảng cha.
+\subsection{Thiết kế dữ liệu trên hai DBMS}
 
-\begin{figure}[H]
+\subsubsection{Dữ liệu quan hệ trong Oracle}
+
+Schema ban đầu gồm 10 bảng nghiệp vụ: \code{USERS}, \code{SHOPS}, \code{CATEGORIES},
+\code{PRODUCTS}, \code{VOUCHERS}, \code{ORDERS}, \code{ORDER\_ITEMS}, \code{PAYMENTS},
+\code{FLASH\_SALES} và \code{FLASH\_SALE\_PURCHASES}. Migration checkout bổ sung
+\code{CHECKOUT\_REQUESTS} để lưu khóa idempotency, kết quả đặt hàng và công việc dọn giỏ còn chờ.
+Như vậy, schema ứng dụng sau migration có 11 bảng, trong đó bảng thứ mười một phục vụ tính tin cậy
+của quy trình ghi dữ liệu xuyên hai DBMS.
+
+\begin{figure}[htbp]
 \centering
-\resizebox{\textwidth}{!}{%
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
-  ent/.style={draw, rounded corners=2pt, align=left, font=\scriptsize\ttfamily, fill=orange!6, inner sep=4pt},
+  ent/.style={draw, rounded corners=2pt, align=left, font=\scriptsize\ttfamily,
+              fill=orange!6, inner sep=5pt},
   rel/.style={draw=black!60},
   lab/.style={font=\scriptsize, fill=white, inner sep=1pt}
 ]
-\node[ent] (users) at (0,0) {\textbf{USERS}\\user\_id PK\\email UK\\password\_hash\\full\_name, phone\\role, status};
-\node[ent] (shops) at (5,0) {\textbf{SHOPS}\\shop\_id PK\\owner\_id FK UK\\name UK\\address, status};
-\node[ent] (cats) at (10,0) {\textbf{CATEGORIES}\\category\_id PK\\parent\_id FK\\name, slug UK};
-\node[ent] (orders) at (0,-4.2) {\textbf{ORDERS}\\order\_id PK\\buyer\_id FK\\shop\_id FK\\voucher\_id FK\\status, subtotal\\discount, total};
-\node[ent] (products) at (10,-4.2) {\textbf{PRODUCTS}\\product\_id PK\\shop\_id FK\\category\_id FK\\name, price\\stock, sold\_count\\rating\_avg, status};
-\node[ent] (vouchers) at (5,-4.2) {\textbf{VOUCHERS}\\voucher\_id PK\\code UK\\shop\_id FK\\discount\_type\\quantity, used\_count};
-\node[ent] (payments) at (0,-8.4) {\textbf{PAYMENTS}\\payment\_id PK\\order\_id FK UK\\method, amount\\status};
-\node[ent] (items) at (5,-8.4) {\textbf{ORDER\_ITEMS}\\(order\_id, product\_id) PK\\quantity, unit\_price\\product\_name\\flash\_sale\_id FK};
-\node[ent] (flash) at (10,-8.4) {\textbf{FLASH\_SALES}\\flash\_sale\_id PK\\product\_id FK\\sale\_price\\quantity, sold};
-\node[ent] (fsp) at (10,-11.8) {\textbf{FLASH\_SALE\_PURCHASES}\\(flash\_sale\_id, user\_id) PK\\order\_id FK};
-\draw[rel] (users) -- node[lab]{1 -- 0..1} (shops);
-\draw[rel] (users) -- node[lab]{1 -- N} (orders);
-\draw[rel] (shops) -- node[lab]{1 -- N} (products);
-\draw[rel] (shops) -- node[lab]{1 -- N} (orders);
-\draw[rel] (shops) -- node[lab]{1 -- N} (vouchers);
-\draw[rel] (cats) -- node[lab]{1 -- N} (products);
-\draw[rel] (cats.east) to[out=20,in=-20,looseness=4] node[lab,right]{cha -- con} (cats.east);
-\draw[rel] (vouchers) -- node[lab]{1 -- N} (orders);
-\draw[rel] (orders) -- node[lab]{1 -- 1} (payments);
-\draw[rel] (orders) -- node[lab]{1 -- N} (items);
-\draw[rel] (products) -- node[lab]{1 -- N} (items);
-\draw[rel] (products) -- node[lab]{1 -- N} (flash);
-\draw[rel] (flash) -- node[lab]{1 -- N} (items);
-\draw[rel] (flash) -- node[lab]{1 -- N} (fsp);
-\draw[rel] (users.west) -- ++(-0.6,0) |- node[lab,pos=0.25]{1 -- N} (fsp.west);
+\node[ent] (users) at (0,0) {\textbf{USERS}\\user\_id PK\\email UK\\role, status};
+\node[ent] (shops) at (4.8,0) {\textbf{SHOPS}\\shop\_id PK\\owner\_id FK UK\\name UK};
+\node[ent] (cats) at (9.6,0) {\textbf{CATEGORIES}\\category\_id PK\\parent\_id FK\\slug UK};
+\node[ent] (orders) at (0,-3.4) {\textbf{ORDERS}\\order\_id PK\\buyer\_id FK\\shop\_id FK\\voucher\_id FK nullable\\status, subtotal, total};
+\node[ent] (vouchers) at (4.8,-3.4) {\textbf{VOUCHERS}\\voucher\_id PK\\code UK\\shop\_id FK nullable\\quantity, used\_count};
+\node[ent] (products) at (9.6,-3.4) {\textbf{PRODUCTS}\\product\_id PK\\shop\_id FK\\category\_id FK\\price, stock, sold\_count};
+\node[ent] (payments) at (0,-6.9) {\textbf{PAYMENTS}\\payment\_id PK\\order\_id FK UK\\method, amount, status};
+\node[ent] (items) at (4.8,-6.9) {\textbf{ORDER\_ITEMS}\\(order\_id, product\_id) PK\\quantity, unit\_price\\product\_name\\flash\_sale\_id FK nullable};
+\node[ent] (flash) at (9.6,-6.9) {\textbf{FLASH\_SALES}\\flash\_sale\_id PK\\product\_id FK\\sale\_price, quantity, sold};
+\node[ent, fill=blue!6] (requests) at (0,-10.3) {\textbf{CHECKOUT\_REQUESTS}\\(buyer\_id, checkout\_id) PK\\buyer\_id FK\\request\_hash\\items\_json, response\_json\\cleanup\_done};
+\node[ent] (fsp) at (9.6,-10.3) {\textbf{FLASH\_SALE\_PURCHASES}\\(flash\_sale\_id, user\_id) PK\\flash\_sale\_id FK\\user\_id FK\\order\_id FK};
+\draw[rel] (users) -- node[lab]{1 : 0..1} (shops);
+\draw[rel] (users) -- node[lab]{1 : N} (orders);
+\draw[rel] (shops) -- node[lab]{1 : N} (products);
+\draw[rel] (shops) -- node[lab]{1 : N} (orders);
+\draw[rel] (shops) -- node[lab]{voucher có 0..1 shop} (vouchers);
+\draw[rel] (cats) -- node[lab]{1 : N} (products);
+\draw[rel] (cats.east) to[out=20,in=-20,looseness=4] node[lab,right]{cha--con} (cats.east);
+\draw[rel] (vouchers) -- node[lab]{đơn có 0..1 voucher} (orders);
+\draw[rel] (orders) -- node[lab]{1 : 0..1} (payments);
+\draw[rel] (orders) -- node[lab]{1 : N} (items);
+\draw[rel] (products) -- node[lab]{1 : N} (items);
+\draw[rel] (products) -- node[lab]{1 : N} (flash);
+\draw[rel] (flash) -- node[lab]{item có 0..1 đợt} (items);
+\draw[rel] (flash) -- node[lab]{1 : N} (fsp);
+\draw[rel] (users.west) -- ++(-1.1,0) |- node[lab,pos=0.75]{1 : N} (requests.west);
+\draw[rel] (users.north) -- ++(0,0.7) -| ++(12.0,-11.0) -- node[lab]{1 : N} (fsp.east);
+\draw[rel] (orders.west) -- ++(-1.7,0) |- ++(7.8,-8.0) -| node[lab,pos=0.8]{1 : N} (fsp.south);
 \end{tikzpicture}}
-\caption{Sơ đồ quan hệ phần Oracle (rút gọn cột)}
+\caption{Các bảng Oracle và quan hệ chính; PK: khóa chính, FK: khóa ngoại, UK: duy nhất}
+\label{fig:bkmart-erd}
 \end{figure}
 
-Một số quyết định thiết kế:
+Ràng buộc quan trọng được đặt trong CSDL: tồn kho không âm; số suất đã bán không vượt lượng
+flash sale; lượt dùng voucher nằm trong hạn mức; số lượng chi tiết đơn dương; tổng tiền thỏa
+\code{total = subtotal - discount + shipping\_fee}. Email, tên shop và mã voucher có ràng buộc
+duy nhất. Các khóa ngoại được hỗ trợ bằng index riêng hoặc các cột đầu của index PK/UNIQUE,
+giúp tra cứu quan hệ và giảm các trường hợp khóa không cần thiết khi cập nhật dữ liệu tham chiếu.
+
+Mỗi đơn hàng thuộc đúng một shop. Một checkout có sản phẩm của nhiều shop tạo nhiều đơn,
+nhưng các đơn đó phải cùng commit hoặc cùng rollback. \code{ORDER\_ITEMS} lưu
+\code{unit\_price} và \code{product\_name} tại thời điểm mua để lịch sử không đổi khi người bán sửa
+sản phẩm. \code{PAYMENTS.order\_id} là khóa ngoại duy nhất: về ràng buộc vật lý, một đơn có
+không quá một bản ghi thanh toán; quy trình đặt hàng tạo đủ một payment trong cùng transaction.
+
+Khóa chính \code{(flash\_sale\_id, user\_id)} của \code{FLASH\_SALE\_PURCHASES} ngăn hai
+yêu cầu mua trùng của một người trong cùng đợt. Khi đơn flash sale được hủy hợp lệ, ứng dụng
+hoàn suất và xóa bản ghi giữ lượt mua, cho phép người dùng mua lại. Vì vậy, ràng buộc này giới hạn
+một suất còn hiệu lực, không phải cấm người dùng mua lại vĩnh viễn sau khi hủy.
+
+\subsubsection{Dữ liệu document trong MongoDB}
+
+MongoDB có năm collection ứng dụng, được kiểm tra cấu trúc bằng \code{\$jsonSchema} với
+\code{validationLevel: strict}. Các ID số nguyên như \code{productId}, \code{userId} và
+\code{orderId} liên kết dữ liệu với Oracle; không có khóa ngoại tự động giữa hai DBMS.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{0.23\linewidth}p{0.70\linewidth}@{}}
+\caption{Phân bố dữ liệu trong MongoDB}\\
+\hline
+\textbf{Collection} & \textbf{Nội dung và lý do lựa chọn} \\ \hline
+\endfirsthead
+\hline \textbf{Collection} & \textbf{Nội dung và lý do lựa chọn} \\ \hline
+\endhead
+\code{product\_details} & Mô tả, ảnh, nhãn, biến thể và \code{attributes} theo ngành hàng. Mỗi sản phẩm có một document; laptop và áo thun không bị buộc có cùng tập thuộc tính. \\ \hline
+\code{reviews} & Đánh giá tách khỏi sản phẩm vì số lượng có thể tăng liên tục. Index unique trên \code{(orderId, productId)} ngăn đánh giá trùng cùng sản phẩm trong một đơn. \\ \hline
+\code{carts} & Một document cho mỗi người dùng, các món nằm trong mảng \code{items}. Thao tác thêm, sửa và xóa một giỏ được thực hiện bằng cập nhật nguyên tử trên document. \\ \hline
+\code{activity\_logs} & Nhật ký hành động, thời điểm và metadata có cấu trúc thay đổi theo sự kiện. \\ \hline
+\code{backup\_logs} & Loại sao lưu, trạng thái chạy nền, đường dẫn file, kích thước, thời điểm và thông báo lỗi. \\ \hline
+\end{longtable}}
+
+\begin{lstlisting}[caption={Ví dụ dữ liệu linh hoạt và revision của dòng giỏ hàng}]
+// Example documents; identifiers and values are illustrative.
+{ productId: 1024, shopId: 12,
+  attributes: { brand: "Lenovo", cpu: "Core i5", ram: "16GB" },
+  variants: [{ sku: "1024-BAC", options: { color: "Bac" },
+               priceDelta: 0 }],
+  images: ["https://..."], tags: ["laptop"],
+  updatedAt: ISODate("2026-11-28T00:00:00Z") }
+
+{ userId: 88,
+  items: [{ productId: 1024, shopId: 12, quantity: 2,
+            selected: true, revision: "new-uuid-on-each-edit" }],
+  updatedAt: ISODate("2026-11-28T00:00:00Z") }
+\end{lstlisting}
+
+Trường \code{revision} thay đổi sau mỗi lần sửa dòng giỏ. Sau checkout, backend chỉ xóa revision
+đã được mua, nhờ đó không xóa nhầm một dòng vừa được sửa hoặc thêm lại. Việc kiểm tra tồn kho
+khi chỉnh giỏ chỉ giúp phát hiện sớm số lượng không hợp lệ; giỏ hàng không giữ chỗ trong kho.
+Tồn kho được kiểm tra và trừ chính thức trong transaction đặt hàng.
+
+\subsection{Các chức năng của ứng dụng}
+
+Các chức năng được tổ chức theo vai trò và dùng chung cơ chế xác thực, kiểm tra đầu vào và trả lỗi.
+Bảng~\ref{tab:bkmart-features} tóm tắt nghiệp vụ và các điểm kiểm soát dữ liệu của phiên bản tích hợp.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{0.06\linewidth}p{0.28\linewidth}p{0.59\linewidth}@{}}
+\caption{Các chức năng và cơ chế kiểm soát dữ liệu}\label{tab:bkmart-features}\\
+\hline \textbf{Mã} & \textbf{Chức năng} & \textbf{Nghiệp vụ và cơ chế chính} \\ \hline
+\endfirsthead
+\hline \textbf{Mã} & \textbf{Chức năng} & \textbf{Nghiệp vụ và cơ chế chính} \\ \hline
+\endhead
+F1 & Quản lý sản phẩm của shop & Thêm, sửa, ẩn và xóa sản phẩm chưa có tham chiếu đơn/flash sale; lọc, sắp xếp và phân trang. Giá và kho ở Oracle, mô tả và thuộc tính ở MongoDB. Form có gợi ý thuộc tính theo danh mục. Shop bị khóa không được sửa sản phẩm. \\ \hline
+F2 & Danh mục, mở và quản lý shop & Cây danh mục tối đa hai cấp; chặn xóa danh mục còn con hoặc sản phẩm. Mở shop cập nhật vai trò người dùng trong một transaction và cấp token mới. Admin xem số sản phẩm, đơn và doanh thu đã giao của từng shop. \\ \hline
+F3 & Tìm kiếm và lọc & Kết hợp từ khóa theo tên sản phẩm, tên shop và kết quả text search MongoDB; lọc danh mục, giá, điểm đánh giá, tồn kho; sắp xếp và phân trang. Chỉ hiển thị sản phẩm ACTIVE của shop ACTIVE. \\ \hline
+F4 & Chi tiết và đánh giá & Ghép dữ liệu Oracle với \code{product\_details}. Thống kê số sao bằng aggregation; chỉ người mua có đơn DELIVERED chứa sản phẩm mới được đánh giá. Điểm trung bình và số đánh giá được lưu đệm trong Oracle để phục vụ lọc. \\ \hline
+F5 & Giỏ hàng & Gom theo shop, chọn món, đổi số lượng và xóa món. Dùng \code{\$push}, \code{\$pull}, \code{\$set}, \code{arrayFilters}; đối chiếu giá và kho hiện tại từ Oracle. Badge trên header phản ánh tổng số đơn vị hàng. \\ \hline
+F6 & Checkout nhiều shop & Mỗi shop một đơn; tạo orders/items, trừ kho, dùng voucher và ghi payment trong một transaction Oracle. Thiếu hàng ở bất kỳ shop nào làm rollback toàn bộ. Retry cùng UUID và cùng payload trả kết quả đã lưu. \\ \hline
+F7 & Đơn mua và xử lý đơn & Lọc theo trạng thái, thời gian và trang. Chỉ hủy PENDING; hoàn kho, lượt voucher và cập nhật payment trong cùng transaction. Seller chỉ chuyển PENDING $\rightarrow$ CONFIRMED $\rightarrow$ SHIPPING $\rightarrow$ DELIVERED. \\ \hline
+F8 & Flash sale & Giữ một suất bằng UPDATE có điều kiện, trừ kho và tạo đơn/payment/purchase trong một transaction. PK chặn mua trùng còn hiệu lực. Admin quản lý các đợt, người mua theo dõi số suất và mua trực tiếp. \\ \hline
+F9 & Thống kê & Thống kê toàn sàn hoặc shop: giá trị đơn theo tháng, sản phẩm bán trên mức trung bình, top shop và người mua chưa từng đặt hàng. Quyền và phạm vi dữ liệu được kiểm tra trước khi truy vấn. \\ \hline
+\end{longtable}}
+
+Một số endpoint thể hiện rõ luồng nghiệp vụ:
 \begin{itemize}[noitemsep]
-  \item \textbf{Mỗi đơn thuộc đúng một shop.} Giỏ hàng có hàng của 3 shop sẽ tạo 3 đơn trong cùng một transaction;
-        người bán chỉ thấy đơn của mình và thống kê theo shop đơn giản hơn.
-  \item \textbf{\code{ORDER\_ITEMS} lưu \code{unit\_price} và \code{product\_name} tại thời điểm mua} vì người bán có thể đổi giá/tên sau đó.
-  \item \textbf{\code{FLASH\_SALE\_PURCHASES} có khóa chính \code{(flash\_sale\_id, user\_id)}}: mỗi người mua tối đa một suất mỗi đợt.
-  \item \textbf{\code{PRODUCTS.rating\_avg}, \code{rating\_count}} là bản lưu đệm từ \code{reviews} (MongoDB) để trang tìm kiếm lọc theo số sao
-        mà không cần đọc MongoDB.
+  \item Giỏ hàng: \code{GET /api/cart}, \code{POST /api/cart/items},
+        \code{PATCH}/\code{DELETE /api/cart/items/:productId}.
+  \item Đặt hàng: \code{POST /api/orders/checkout}, \code{GET /api/vouchers/available}.
+  \item Đơn mua: \code{GET /api/orders}, \code{GET /api/orders/:id},
+        \code{POST /api/orders/:id/cancel}.
+  \item Xử lý đơn: \code{GET /api/seller/orders}, \code{PATCH /api/seller/orders/:id/status}.
+  \item Flash sale: \code{GET /api/flash-sales/current}, \code{GET /api/flash-sales/:id},
+        \code{POST /api/flash-sales/:id/buy}; API quản trị nằm dưới \code{/api/admin/flash-sales}.
+  \item Thống kê: các nhóm \code{/api/stats/admin/*} và \code{/api/stats/shop/*}.
 \end{itemize}
 
-\subsubsection{Phần MongoDB}
-Năm collection đều có validator \code{\$jsonSchema} với \code{validationLevel: strict}:
-\code{product\_details} (mô tả, \code{attributes} tự do theo ngành hàng, \code{variants}, ảnh, nhãn),
-\code{reviews} (unique \code{(orderId, productId)}: mỗi sản phẩm trong một đơn chỉ được đánh giá một lần),
-\code{carts} (một document cho mỗi người dùng, \code{items} nhúng), \code{activity\_logs} và \code{backup\_logs}.
+Các chỉ số thống kê cần được hiểu theo đúng định nghĩa truy vấn. Ở F9, trường \code{revenue}
+được tính trên các đơn chưa bị hủy, nên phản ánh tổng giá trị đơn hàng, bao gồm cả đơn chưa giao;
+\code{deliveredRevenue} mới chỉ tính đơn DELIVERED. Trong khi đó, thống kê shop của F2 sử dụng
+doanh thu đơn đã giao. Hai màn hình có thể có số tổng khác nhau mà không phải lỗi cộng gộp.
+Mức bán trung bình của F9 được tính trên các sản phẩm xuất hiện trong tập đơn chưa hủy, không
+phải toàn bộ danh mục có cả sản phẩm chưa bán. Người mua chưa từng mua là tài khoản BUYER
+không có bất kỳ đơn nào; tài khoản chỉ có đơn đã hủy vẫn không thuộc nhóm này.
 
-\begin{lstlisting}
-// product_details: a laptop and a T-shirt have different "attributes"
-{ productId: 1024, shopId: 12,
-  attributes: { brand: "Lenovo IdeaPad", cpu: "Intel Core i5-1335U", ram: "16GB", weightKg: 1.6 },
-  variants: [ { sku: "1024-BAC", options: { color: "Bac" }, priceDelta: 0 },
-              { sku: "1024-XAM", options: { color: "Xam" }, priceDelta: 200000 } ],
-  images: ["https://..."], tags: ["laptop", "lenovo"], updatedAt: ISODate("...") }
+\subsection{Luồng checkout và tính nhất quán dữ liệu}
+\label{sec:two-db-write}
 
-// carts: one document per user, items embedded
-{ userId: 88, items: [ { productId: 1024, shopId: 12, quantity: 2, selected: true } ],
-  updatedAt: ISODate("...") }
+\subsubsection{Một transaction Oracle cho toàn bộ checkout}
+
+Client gửi các món đã chọn, thông tin nhận hàng, phương thức thanh toán, voucher theo shop và một
+UUID \code{requestId}. Backend lấy danh tính từ token, đọc giỏ của chính người dùng và tính lại giá
+từ Oracle trong luồng xử lý bên dưới. Client không quyết định giá, tổng tiền hoặc shop của sản phẩm. Checkout thông thường
+sử dụng \code{products.price}; luồng mua flash sale trực tiếp sử dụng \code{flash\_sales.sale\_price}.
+
+Service mở transaction trên một connection lấy từ pool và khóa dòng người mua để tuần tự hóa các
+checkout của cùng tài khoản. Sau khi kiểm tra key đã có và cleanup còn chờ, service đọc snapshot
+các món đã chọn từ MongoDB. Sản phẩm được khóa theo thứ tự ID; các voucher được khóa theo thứ tự
+mã thống nhất. Với từng shop, service tạo đơn, áp dụng voucher hợp lệ, trừ kho, ghi chi tiết và payment.
+Toàn bộ thao tác của mọi shop dùng cùng connection và chỉ COMMIT sau khi tất cả bước hoàn tất.
+
+\begin{lstlisting}[language=OracleSQL,caption={Trừ tồn kho có điều kiện trong transaction checkout}]
+UPDATE products
+SET stock = stock - :quantity,
+    sold_count = sold_count + :quantity
+WHERE product_id = :productId
+  AND status = 'ACTIVE'
+  AND stock >= :quantity;
 \end{lstlisting}
 
-\subsection{Các chức năng đã cài đặt}
+Service kiểm tra \code{rowsAffected}. Nếu không cập nhật được một dòng, backend trả lỗi nêu rõ sản
+phẩm và số lượng còn lại, đồng thời ROLLBACK toàn bộ checkout. Vì vậy, việc shop đầu đã tạo đơn
+hoặc đã trừ kho không khiến các thay đổi đó tồn tại khi món ở shop sau hết hàng.
 
-{\small
-\begin{longtable}{|c|L{4.6cm}|L{6.4cm}|L{2.6cm}|}
-\caption{Các chức năng đã cài đặt}\\
-\hline
-\rowcolor{gray!15}\textbf{Mã} & \textbf{API} & \textbf{Điểm chính} & \textbf{Màn hình} \\ \hline
-\endfirsthead
-\multicolumn{4}{l}{\footnotesize\textit{(tiếp theo)}}\\
-\hline
-\rowcolor{gray!15}\textbf{Mã} & \textbf{API} & \textbf{Điểm chính} & \textbf{Màn hình} \\ \hline
-\endhead
-F1 & Tiền tố \code{/api/\allowbreak seller/\allowbreak products}: \newline \code{GET}, \code{POST} \code{/} \newline \code{GET}, \code{PUT}, \code{DELETE} \code{/:id} \newline \code{PATCH} \code{/:id/\allowbreak status} \newline \code{GET} \code{/attribute-suggestions} &
-  Danh sách có lọc trạng thái, danh mục, tên, sắp hết hàng, sắp xếp; đếm theo trạng thái. Form có gợi ý thuộc tính lấy từ các sản phẩm
-  cùng danh mục bằng \code{\$objectToArray}; phân loại hàng tự sinh tổ hợp. Không xóa được sản phẩm đã có đơn (chỉ ẩn). Shop bị khóa
-  không sửa được sản phẩm. & Kênh người bán $\rightarrow$ Sản phẩm của tôi \\ \hline
-F2 & \code{POST} \code{/api/\allowbreak shops} \newline \code{POST}, \code{PUT}, \code{DELETE} \code{/api/\allowbreak categories} \newline \code{GET} \code{/api/\allowbreak admin/\allowbreak shops} \newline \code{PATCH} \code{/api/\allowbreak admin/\allowbreak shops/\allowbreak :id/\allowbreak status} &
-  Mở shop đổi \code{role} sang SELLER trong một transaction và cấp JWT mới. Cây danh mục tối đa 2 cấp, không xóa được danh mục còn
-  danh mục con hoặc sản phẩm. Danh sách shop kèm số sản phẩm, số đơn, doanh thu. & Đăng ký bán hàng; Quản trị $\rightarrow$ Danh mục, Shop \\ \hline
-F3 & \code{GET} \code{/api/\allowbreak products} \newline tham số: \code{q}, \code{categoryId}, \code{minPrice}, \code{maxPrice}, \code{minRating}, \code{inStock}, \code{sort}, \code{page} &
-  Kết hợp text index của MongoDB và function-based index của Oracle; danh mục cha lấy cả sản phẩm của danh mục con (\code{CONNECT BY});
-  chỉ trả sản phẩm ACTIVE của shop ACTIVE; hiển thị giá flash sale nếu có. & Trang chủ, Danh mục, Tìm kiếm \\ \hline
-F4 & \code{GET} \code{/api/\allowbreak products/\allowbreak :id} \newline \code{GET}, \code{POST} \code{/api/\allowbreak products/\allowbreak :id/\allowbreak reviews} &
-  Ghép dữ liệu Oracle (giá, kho, shop) với MongoDB (mô tả, thuộc tính, biến thể); phân bố 1--5 sao bằng \code{\$group}; chỉ người có đơn
-  DELIVERED chứa sản phẩm mới được đánh giá; cập nhật lại \code{rating\_avg}. & Chi tiết sản phẩm \\ \hline
-F5 & \code{GET} \code{/api/\allowbreak cart} \newline \code{POST} \code{/api/\allowbreak cart/\allowbreak items} \newline \code{PATCH}, \code{DELETE} \newline \code{/api/\allowbreak cart/\allowbreak items/\allowbreak :productId} &
-  Một document/người dùng; \code{\$push}, \code{\$pull}, \code{\$set} + \code{arrayFilters}; kiểm tra tồn kho với Oracle.
-  & Giỏ hàng \\ \hline
-F6 & \code{POST} \code{/api/\allowbreak orders/\allowbreak checkout} \newline \code{GET} \code{/api/\allowbreak vouchers/\allowbreak available} &
-  Một transaction Oracle cho mọi shop trong giỏ: tạo đơn, chi tiết, trừ kho bằng \code{UPDATE} có điều kiện, áp voucher, ghi thanh toán;
-  một sản phẩm thiếu hàng thì không đơn nào được tạo. Khóa idempotency \code{requestId} lưu ở \code{CHECKOUT\_REQUESTS}, bấm hai lần
-  không tạo hai đơn. & Thanh toán \\ \hline
-F7 & \code{GET} \code{/api/\allowbreak orders}, \code{/:id} \newline \code{POST} \code{/api/\allowbreak orders/\allowbreak :id/\allowbreak cancel} \newline \code{GET} \code{/api/\allowbreak seller/\allowbreak orders} \newline \code{PATCH} \code{/api/\allowbreak seller/\allowbreak orders/\allowbreak :id/\allowbreak status} &
-  Lịch sử đơn có lọc trạng thái; hủy đơn hoàn kho và voucher trong cùng transaction, không hoàn hai lần; người bán chuyển trạng thái
-  theo đúng thứ tự. & Đơn mua; Kênh người bán $\rightarrow$ Đơn hàng \\ \hline
-F8 & \code{GET} \code{/api/\allowbreak flash-sales/\allowbreak current}, \code{/:id} \newline \code{POST} \code{/api/\allowbreak flash-sales/\allowbreak :id/\allowbreak buy} \newline \code{GET}, \code{POST}, \code{DELETE} \code{/api/\allowbreak admin/\allowbreak flash-sales} &
-  Mua một suất trong một transaction Oracle: \code{UPDATE flash\_sales SET sold = sold + 1 WHERE ... AND sold < quantity}, trừ kho, tạo
-  đơn, chi tiết, thanh toán, ghi \code{FLASH\_SALE\_PURCHASES} (PK chặn mua hai lần). Load test 200 người: đúng 10/10 suất.
-  & Flash sale; dải flash sale ở trang chủ; Quản trị $\rightarrow$ Flash sale \\ \hline
-F9 & \code{GET} \code{/api/\allowbreak stats/\allowbreak admin/\allowbreak \{summary, revenue, top-products, top-shops, inactive-buyers\}} \newline \code{GET} \code{/api/\allowbreak stats/\allowbreak shop/\allowbreak \{summary, revenue, top-products\}} &
-  Doanh thu theo tháng (\code{GROUP BY TRUNC(created\_at, 'MM')}), sản phẩm bán chạy hơn trung bình (subquery), doanh thu theo shop
-  (JOIN + GROUP BY), khách chưa từng mua (\code{NOT EXISTS}); biểu đồ SVG. & Bảng điều khiển người bán và quản trị \\ \hline
-\end{longtable}
-}
-
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/01-home.png}}\\\small(a) Trang chủ (F3)\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/03-product-details.png}}\\\small(b) Chi tiết sản phẩm (F4)\end{minipage}\\[0.3cm]
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/12-seller-products.png}}\\\small(c) Sản phẩm của tôi (F1)\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/13-seller-product-form.png}}\\\small(d) Form thêm sản phẩm (F1)\end{minipage}\\[0.3cm]
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/05-checkout-two-shops.png}}\\\small(e) Checkout giỏ hai shop (F6)\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/06-buyer-orders-success.png}}\\\small(f) Đơn mua sau checkout (F7)\end{minipage}\\[0.3cm]
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/22-flash-sale.jpg}}\\\small(g) Flash sale đã bán hết suất (F8)\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}\centering\fbox{\includegraphics[width=0.96\linewidth,height=4.6cm,keepaspectratio]{img/23-admin-stats.jpg}}\\\small(h) Thống kê toàn sàn (F9)\end{minipage}
-\caption{Một số màn hình của ứng dụng}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, font=\small,
+              inner sep=6pt, minimum width=7.8cm},
+  side/.style={draw, rounded corners=3pt, align=center, font=\footnotesize,
+               inner sep=5pt, text width=3.0cm},
+  arr/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[box] (input) {Xác thực và kiểm tra đầu vào\\UUID, payload và thông tin nhận hàng};
+\node[box, below=0.7cm of input, fill=orange!8] (tx)
+  {Mở Oracle transaction, khóa buyer và kiểm tra key\\Đọc giỏ Mongo, khóa dữ liệu, xử lý mọi shop\\Ghi orders/items, kho, voucher, payments và outbox};
+\node[box, below=0.7cm of tx] (commit) {COMMIT Oracle thành công};
+\node[box, below=0.7cm of commit, fill=green!8] (cleanup)
+  {Xóa đúng revision đã mua khỏi giỏ MongoDB};
+\node[box, below=0.7cm of cleanup] (done) {Trả kết quả checkout đã commit};
+\node[side, right=0.5cm of tx, fill=red!6] (rollback)
+  {Một bước lỗi:\\ROLLBACK mọi shop;\\giữ nguyên giỏ};
+\node[side, right=0.5cm of cleanup, fill=blue!6] (retry)
+  {Mongo lỗi:\\giữ đơn và outbox;\\worker/retry dọn lại};
+\draw[arr] (input) -- (tx);
+\draw[arr] (tx) -- (commit);
+\draw[arr] (tx) -- (rollback);
+\draw[arr] (commit) -- (cleanup);
+\draw[arr] (cleanup) -- (done);
+\draw[arr] (cleanup) -- (retry);
+\draw[arr] (retry.south) |- (done.east);
+\end{tikzpicture}
+\caption{Ranh giới commit Oracle và bước dọn giỏ MongoDB}
+\label{fig:bkmart-checkout}
 \end{figure}
 
-\subsection{Các truy vấn tiêu biểu theo 8 loại}
-\label{sec:queries}
-Mọi câu SQL dùng bind variable (\code{:ten}), không nối chuỗi, để chống SQL injection và để Oracle tái sử dụng kế hoạch thực thi
-(mục~\ref{sec:qp}: nhanh hơn 36 lần).
+\subsubsection{Idempotency và dọn giỏ sau commit}
 
-\textbf{(a) Insert} -- người bán đăng sản phẩm (F1), lấy lại id do IDENTITY sinh ra:
-\begin{lstlisting}[language=OracleSQL]
-INSERT INTO products (shop_id, category_id, name, price, stock, thumbnail_url)
-VALUES (:shopId, :categoryId, :name, :price, :stock, :thumbnailUrl)
-RETURNING product_id INTO :id
-\end{lstlisting}
+Trong transaction tạo đơn, backend ghi \code{CHECKOUT\_REQUESTS} với khóa chính
+\code{(buyer\_id, checkout\_id)}, hash của payload, snapshot giỏ, response và cờ
+\code{cleanup\_done}. Nếu gửi lại cùng UUID và cùng payload, server trả kết quả đặt hàng đã lưu,
+không tạo đơn và không trừ kho thêm. Dùng lại UUID nhưng thay payload bị từ chối với HTTP 409.
+Hash được tính từ yêu cầu, không phải từ trạng thái giỏ hiện tại: giỏ thay đổi sau đó không làm
+thay đổi kết quả của một yêu cầu đã commit.
 
-\textbf{(b) Delete} và \textbf{(c) Update} -- chỉ tác động lên sản phẩm của chính shop; không cho mở lại sản phẩm đã bị cấm:
-\begin{lstlisting}[language=OracleSQL]
-DELETE FROM products WHERE product_id = :productId AND shop_id = :shopId;
+Chỉ sau COMMIT Oracle, backend mới xóa các dòng đã mua trong MongoDB. Nếu Mongo lỗi, đơn đã
+tạo vẫn hợp lệ và response báo \code{cartCleanupPending}. Bản ghi còn chờ đóng vai trò outbox.
+Worker chạy lúc khởi động rồi mỗi 30 giây, tránh chạy chồng, và thử lại thao tác cleanup idempotent;
+cũng có thể chạy lệnh \code{npm run cart:reconcile}. Checkout bằng key mới được chặn khi cleanup
+của lần trước vẫn thất bại, nhằm tránh mua lại một giỏ chưa kịp đồng bộ.
 
-UPDATE products SET status = :status
-WHERE product_id = :productId AND shop_id = :shopId AND status <> 'BANNED';
-\end{lstlisting}
+Cleanup so khớp \code{revision} của từng dòng trong snapshot. Dòng người dùng sửa hoặc thêm lại
+sau khi bắt đầu checkout có revision khác nên được giữ. Với giỏ cũ chưa có revision, điều kiện xóa
+so khớp thêm số lượng, lựa chọn và thời điểm thêm. Đây là nhất quán được khôi phục ở tầng ứng dụng,
+không phải một transaction ACID chung cho Oracle và MongoDB.
 
-\textbf{(d) Một điều kiện} và \textbf{(e) điều kiện kết hợp} -- tìm kiếm sản phẩm (F3, rút gọn):
-\begin{lstlisting}[language=OracleSQL]
-SELECT p.product_id, p.name, p.price, s.name AS shop_name, COUNT(*) OVER () AS total_count
-FROM products p
-JOIN shops s ON s.shop_id = p.shop_id
-WHERE p.status = 'ACTIVE' AND s.status = 'ACTIVE'
-  AND (:q IS NULL OR UPPER(p.name) LIKE '%' || UPPER(:q) || '%')
-  AND (:categoryId IS NULL OR p.category_id IN (
-        SELECT category_id FROM categories
-        START WITH category_id = :categoryId CONNECT BY PRIOR category_id = parent_id))
-  AND (:minPrice IS NULL OR p.price >= :minPrice)
-  AND (:maxPrice IS NULL OR p.price <= :maxPrice)
-  AND (:minRating IS NULL OR p.rating_avg >= :minRating)
-ORDER BY p.sold_count DESC, p.product_id DESC
-OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY
-\end{lstlisting}
+\subsubsection{Ghi sản phẩm vào hai DBMS}
 
-\textbf{(f) Join} và \textbf{(h) hàm gộp} -- danh sách shop cho quản trị viên (F2):
-\begin{lstlisting}[language=OracleSQL]
-SELECT s.shop_id, s.name, u.full_name AS owner_name,
-       NVL(p.product_count, 0) AS product_count,
-       NVL(o.order_count, 0) AS order_count, NVL(o.revenue, 0) AS revenue
-FROM shops s
-JOIN users u ON u.user_id = s.owner_id
-LEFT JOIN (SELECT shop_id, COUNT(*) AS product_count FROM products GROUP BY shop_id) p
-       ON p.shop_id = s.shop_id
-LEFT JOIN (SELECT shop_id, COUNT(*) AS order_count,
-                  SUM(CASE WHEN status = 'DELIVERED' THEN total ELSE 0 END) AS revenue
-           FROM orders GROUP BY shop_id) o
-       ON o.shop_id = s.shop_id
-ORDER BY revenue DESC
-\end{lstlisting}
+F1 sử dụng một thứ tự khác: mở transaction Oracle và ghi \code{PRODUCTS} nhưng chưa commit;
+ghi \code{product\_details} vào MongoDB; sau đó commit Oracle. Khi bắt được lỗi, ứng dụng rollback
+Oracle và cố gắng xóa hoặc phục hồi phần Mongo đã ghi để bù trừ.
 
-\textbf{(g) Subquery} -- cây danh mục kèm số sản phẩm đang bán (subquery tương quan) và kiểm tra danh mục lá (\code{NOT EXISTS}):
-\begin{lstlisting}[language=OracleSQL]
-SELECT c.category_id, c.parent_id, c.name, LEVEL AS depth,
-       (SELECT COUNT(*) FROM products p
-         WHERE p.category_id = c.category_id AND p.status = 'ACTIVE') AS product_count
-FROM categories c
-START WITH c.parent_id IS NULL
-CONNECT BY PRIOR c.category_id = c.parent_id
-ORDER SIBLINGS BY c.category_id;
+Bù trừ là nỗ lực phục hồi, không bảo đảm tuyệt đối hai DB luôn đồng bộ. Tiến trình có thể dừng giữa
+chừng; kết nối có thể lỗi sau khi một thao tác đã được DBMS thực hiện; chính thao tác bù trừ cũng
+có thể thất bại. Do đó, quy trình này không được diễn giải là transaction phân tán. Đối với checkout,
+outbox bền vững được dùng vì việc mất thông tin giỏ hoặc tạo đơn lặp có ảnh hưởng trực tiếp đến người mua.
 
-SELECT category_id FROM categories c
-WHERE c.category_id = :categoryId
-  AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = c.category_id);
-\end{lstlisting}
+\subsubsection{Hủy đơn và xử lý flash sale}
 
-\textbf{(g) Subquery} và \textbf{(h) hàm gộp} -- sản phẩm bán chạy hơn mức trung bình (F9, rút gọn):
-\begin{lstlisting}[language=OracleSQL]
-WITH sales AS (
-  SELECT oi.product_id, SUM(oi.quantity) AS qty
-  FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
-  WHERE o.status <> 'CANCELLED'
-  GROUP BY oi.product_id)
-SELECT p.product_id, p.name, x.qty
-FROM sales x JOIN products p ON p.product_id = x.product_id
-WHERE x.qty > (SELECT AVG(qty) FROM sales)
-ORDER BY x.qty DESC;
-\end{lstlisting}
+Hủy đơn khóa dòng \code{ORDERS}, kiểm tra người mua và trạng thái PENDING, rồi hoàn kho,
+giảm \code{sold\_count}, hoàn lượt voucher, cập nhật payment và chuyển trạng thái CANCELLED
+trong cùng transaction. Với đơn flash sale, lượt đã bán và bản ghi giữ suất cũng được hoàn.
+Hai yêu cầu hủy đồng thời không thể cùng hoàn một lượng tồn kho hai lần; hủy và xác nhận đơn
+đồng thời cũng phải kiểm tra lại trạng thái sau khi lấy được khóa.
 
-\textbf{(c) Update} trong kiểm soát đồng thời -- giữ một suất flash sale (F8); \code{rowsAffected = 0} nghĩa là hết suất:
-\begin{lstlisting}[language=OracleSQL]
+F8 giữ suất bằng câu lệnh cập nhật có điều kiện sau, sau đó mới trừ kho và tạo đầy đủ các bản ghi
+đơn hàng trên cùng connection. Nếu một bước sau đó lỗi, cả lượt giữ suất cũng được rollback.
+
+\begin{lstlisting}[language=OracleSQL,caption={Giữ một suất flash sale mà không vượt hạn mức}]
 UPDATE flash_sales SET sold = sold + 1
-WHERE flash_sale_id = :id AND sold < quantity
+WHERE flash_sale_id = :id
+  AND sold < quantity
   AND SYSTIMESTAMP BETWEEN start_at AND end_at;
 \end{lstlisting}
 
-\textbf{MongoDB} -- gợi ý thuộc tính theo danh mục (F1) và phân bố số sao (F4):
-\begin{lstlisting}
-db.product_details.aggregate([
-  { $match: { productId: { $in: idsOfSameCategory } } },
-  { $project: { kv: { $objectToArray: "$attributes" } } },
-  { $unwind: "$kv" },
-  { $group: { _id: "$kv.k", count: { $sum: 1 }, values: { $addToSet: "$kv.v" } } },
-  { $sort: { count: -1 } }, { $limit: 15 } ])
+\subsection{Các truy vấn tiêu biểu theo tám loại}
+\label{sec:queries}
 
-db.reviews.aggregate([ { $match: { productId: 1024 } },
-                       { $group: { _id: "$rating", count: { $sum: 1 } } } ])
+Giá trị đầu vào trong SQL được truyền bằng bind variable. Các phần cấu trúc không thể bind, chẳng
+hạn tên cột sắp xếp hoặc tên bảng được cho phép, được chọn từ danh sách kiểm soát. Cách viết này
+hạn chế SQL injection qua giá trị và tạo điều kiện tái sử dụng câu lệnh; không đồng nghĩa mọi truy vấn
+đều sử dụng index hay có cùng mức cải thiện hiệu năng. Các đoạn dưới được rút gọn để minh họa.
+
+\textbf{(a) Insert.} F1 thêm sản phẩm và lấy ID do Oracle sinh ra:
+\begin{lstlisting}[language=OracleSQL]
+INSERT INTO products
+  (shop_id, category_id, name, price, stock, thumbnail_url)
+VALUES
+  (:shopId, :categoryId, :name, :price, :stock, :thumbnailUrl)
+RETURNING product_id INTO :id;
 \end{lstlisting}
 
-\subsection{Ghi dữ liệu xuống cả hai DBMS}
-\label{sec:two-db-write}
-Oracle và MongoDB không chung được một transaction. Khi thêm hoặc sửa sản phẩm (F1), backend dùng thứ tự sau:
-\begin{enumerate}[noitemsep]
-  \item Mở transaction Oracle, ghi \code{PRODUCTS} nhưng \emph{chưa} \code{COMMIT}.
-  \item Ghi document \code{product\_details} vào MongoDB.
-  \item \code{COMMIT} Oracle.
-\end{enumerate}
-Nếu bước 1 hoặc 2 lỗi, Oracle \code{ROLLBACK} và không có gì bị lệch. Nếu bước 3 lỗi, backend xóa hoặc khôi phục lại document
-MongoDB (\textit{compensation}). Đây là nhất quán ở tầng ứng dụng, không phải ACID toàn cục.
+\textbf{(b) Delete.} Xóa sản phẩm được giới hạn theo shop; service kiểm tra dữ liệu tham chiếu
+trước khi thực hiện. Khóa ngoại tiếp tục bảo vệ quan hệ nếu trạng thái thay đổi đồng thời.
+\begin{lstlisting}[language=OracleSQL]
+DELETE FROM products
+WHERE product_id = :productId AND shop_id = :shopId;
+\end{lstlisting}
 
-Checkout (F6) đi theo chiều ngược lại: Oracle là nguồn sự thật nên \emph{commit Oracle trước}, rồi mới xóa các món đã mua khỏi giỏ
-MongoDB. Trong cùng transaction tạo đơn, backend ghi một dòng \code{CHECKOUT\_REQUESTS} (khóa \code{(buyer\_id, checkout\_id)},
-cờ \code{cleanup\_done = 0}) đóng vai trò \textit{outbox}. Nếu xóa giỏ lỗi, đơn vẫn giữ nguyên; một worker chạy mỗi 30 giây đọc các dòng
-\code{cleanup\_done = 0} và thử lại \code{\$pull} (thao tác idempotent). Gửi lại cùng \code{requestId} trả về đúng kết quả cũ thay vì
-tạo đơn mới; dùng lại \code{requestId} cho một giỏ khác bị từ chối (409).
+\textbf{(c) Update.} Người bán không được dùng API trạng thái để tự mở lại sản phẩm bị cấm:
+\begin{lstlisting}[language=OracleSQL]
+UPDATE products SET status = :status
+WHERE product_id = :productId
+  AND shop_id = :shopId
+  AND status <> 'BANNED';
+\end{lstlisting}
 
-\subsection{Đưa các chủ đề nghiên cứu vào ứng dụng}
+\textbf{(d) Truy vấn một điều kiện.} Lấy sản phẩm thuộc một shop:
+\begin{lstlisting}[language=OracleSQL]
+SELECT product_id, name, price, stock
+FROM products WHERE shop_id = :shopId;
+\end{lstlisting}
+
+\textbf{(e) Truy vấn điều kiện kết hợp.} F7 giới hạn chủ đơn, trạng thái và khoảng ngày; ngày kết thúc
+được xử lý bằng cận trên mở để bao gồm toàn bộ ngày đã chọn.
+\begin{lstlisting}[language=OracleSQL]
+SELECT order_id, status, total, created_at
+FROM orders
+WHERE buyer_id = :buyerId
+  AND (:status IS NULL OR status = :status)
+  AND (:fromDate IS NULL
+       OR created_at >= TO_DATE(:fromDate, 'YYYY-MM-DD'))
+  AND (:toDate IS NULL
+       OR created_at < TO_DATE(:toDate, 'YYYY-MM-DD') + 1)
+ORDER BY created_at DESC, order_id DESC
+OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY;
+\end{lstlisting}
+
+\textbf{(f) Join.} Danh sách đơn ghép shop và chi tiết; tên, giá của món mua lấy từ snapshot trong
+\code{ORDER\_ITEMS}, không dùng giá mới của sản phẩm để tính lại đơn cũ.
+\begin{lstlisting}[language=OracleSQL]
+SELECT o.order_id, s.name AS shop_name, o.status,
+       i.product_id, i.product_name, i.quantity, i.unit_price
+FROM orders o
+JOIN shops s ON s.shop_id = o.shop_id
+JOIN order_items i ON i.order_id = o.order_id
+WHERE o.buyer_id = :buyerId
+ORDER BY o.created_at DESC, o.order_id DESC, i.product_id;
+\end{lstlisting}
+
+\textbf{(g) Subquery.} F9 chọn sản phẩm có số lượng bán cao hơn mức trung bình của tập sản phẩm
+đã có đơn chưa hủy. Điều kiện \code{NOT EXISTS} cũng được dùng để tìm người mua chưa có đơn.
+\begin{lstlisting}[language=OracleSQL]
+WITH sales AS (
+  SELECT i.product_id, SUM(i.quantity) AS qty
+  FROM order_items i JOIN orders o ON o.order_id = i.order_id
+  WHERE o.status <> 'CANCELLED'
+  GROUP BY i.product_id
+)
+SELECT p.product_id, p.name, s.qty
+FROM sales s JOIN products p ON p.product_id = s.product_id
+WHERE s.qty > (SELECT AVG(qty) FROM sales)
+ORDER BY s.qty DESC;
+
+SELECT u.user_id, u.email
+FROM users u
+WHERE u.role = 'BUYER'
+  AND NOT EXISTS
+      (SELECT 1 FROM orders o WHERE o.buyer_id = u.user_id);
+\end{lstlisting}
+
+\textbf{(h) Hàm gộp.} Thống kê theo tháng phân biệt giá trị đơn chưa hủy với doanh thu đã giao:
+\begin{lstlisting}[language=OracleSQL]
+SELECT TRUNC(created_at, 'MM') AS month,
+       SUM(total) AS order_value,
+       SUM(CASE WHEN status = 'DELIVERED' THEN total ELSE 0 END)
+         AS delivered_revenue
+FROM orders
+WHERE status <> 'CANCELLED'
+GROUP BY TRUNC(created_at, 'MM')
+ORDER BY month;
+\end{lstlisting}
+
+MongoDB bổ sung các phép cập nhật document và aggregation tương ứng. F5 sử dụng mảng nhúng
+cho giỏ hàng; F4 dùng \code{\$group} để tính phân bố đánh giá; F1 dùng \code{\$objectToArray}
+để gợi ý tên thuộc tính từ các sản phẩm cùng danh mục.
+
+\begin{lstlisting}[caption={Cập nhật giỏ và tổng hợp số đánh giá theo sao}]
+db.carts.updateOne(
+  { userId, "items.productId": productId },
+  { $set: { "items.$[item].quantity": quantity,
+            "items.$[item].revision": newRevision,
+            updatedAt: new Date() } },
+  { arrayFilters: [{ "item.productId": productId }] }
+);
+
+db.reviews.aggregate([
+  { $match: { productId: 1024 } },
+  { $group: { _id: "$rating", count: { $sum: 1 } } },
+  { $sort: { _id: 1 } }
+]);
+\end{lstlisting}
+
+\subsection{Vận dụng các chủ đề nghiên cứu}
 \label{sec:topics-in-app}
-\begin{table}[H]
-\centering\small
-\begin{tabular}{|L{3.2cm}|L{11.6cm}|}
-\hline
-\rowcolor{gray!15}\textbf{Chủ đề} & \textbf{Thể hiện trong ứng dụng} \\ \hline
-Storage & Thuộc tính linh hoạt theo ngành hàng lưu ở MongoDB, gợi ý thuộc tính bằng aggregation (F1); giỏ hàng nhúng, đánh giá tách
-  collection; trang \textit{Lưu trữ \& sao lưu} hiển thị số dòng, số block, dung lượng bảng/index Oracle và dung lượng trước/sau nén
-  của từng collection \\ \hline
-Indexing & 5 index tìm kiếm Oracle và text/multikey/compound index MongoDB phục vụ F3, F4 \\ \hline
-Transaction & Mở shop (F2) là một transaction hai câu lệnh; thêm/sửa/xóa sản phẩm theo quy trình ghi hai DBMS có bù trừ;
-  checkout nhiều shop trong một transaction, hủy đơn hoàn kho/voucher, khóa idempotency + outbox dọn giỏ (F6, F7) \\ \hline
-Concurrency & Flash sale (F8): \code{UPDATE ... WHERE sold < quantity} + \code{CHECK} + PK \code{(flash\_sale\_id, user\_id)};
-  trừ kho checkout bằng \code{UPDATE} có điều kiện \\ \hline
-Query processing & Toàn bộ backend dùng bind variable; thống kê dùng JOIN của Oracle (F2, F9) \\ \hline
-Backup \& recovery & Trang \textit{Lưu trữ \& sao lưu}: nút tạo bản Data Pump / \code{mongodump} chạy nền, lịch sử sao lưu lưu ở
-  \code{backup\_logs}, công cụ Flashback Query đếm số dòng của một bảng tại N phút trước \\ \hline
-\end{tabular}
-\caption{Các chủ đề được đưa vào ứng dụng}
-\end{table}
 
-\subsection{Kiểm thử}
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{0.20\linewidth}p{0.73\linewidth}@{}}
+\caption{Mối liên hệ giữa nghiên cứu DBMS và ứng dụng}\\
+\hline \textbf{Chủ đề} & \textbf{Áp dụng trong BKMart} \\ \hline
+\endfirsthead
+\hline \textbf{Chủ đề} & \textbf{Áp dụng trong BKMart} \\ \hline
+\endhead
+Storage & Thuộc tính linh hoạt ở \code{product\_details}; items nhúng trong giỏ; reviews tách collection. Trang quản trị đọc dung lượng bảng, index, LOB và collection từ DBMS. \\ \hline
+Indexing & Index Oracle phục vụ lọc danh mục, trạng thái, giá và đơn mua; index text, multikey và compound Mongo phục vụ tìm kiếm và review. Việc index có được dùng hiệu quả phụ thuộc truy vấn và kế hoạch thực thi, không chỉ việc index đã tồn tại. \\ \hline
+Transaction & Mở shop, checkout nhiều shop, hủy đơn và mua flash sale có ranh giới commit/rollback rõ ràng. Dữ liệu giỏ được dọn sau commit thông qua idempotency và outbox. \\ \hline
+Concurrency & UPDATE có điều kiện cho tồn kho và số suất; khóa dòng theo thứ tự thống nhất; PK ngăn mua trùng. Các test tranh món cuối kiểm tra dữ liệu sau giao dịch, không chỉ mã HTTP. \\ \hline
+Query processing & Bind variable cho giá trị, truy vấn phân cấp danh mục, JOIN, subquery và aggregation; lựa chọn cách truy vấn được đánh giá cùng kế hoạch thực thi trong phần thí nghiệm. \\ \hline
+Backup và recovery & API chạy Data Pump hoặc \code{mongodump} nền, lưu lịch sử trong \code{backup\_logs}; Flashback Query đếm số dòng tại thời điểm trước. HTTP 202 chỉ xác nhận đã nhận tác vụ, không chứng minh backup thành công. \\ \hline
+\end{longtable}}
+
+Phần SAVEPOINT trong thí nghiệm Transaction minh họa khả năng bỏ voucher lỗi nhưng vẫn giữ đơn
+không giảm giá. API checkout chọn chính sách trả lỗi khi voucher đã chọn không còn hợp lệ, để người
+mua xác nhận lại tổng tiền. Hai chính sách có mục đích khác nhau và không được đánh đồng.
+
+\subsection{Minh họa giao diện}
+
+Các hình dưới minh họa chức năng theo ba vai trò. Ảnh F1--F7 được chụp từ môi trường QA ngày
+13/11/2026; ảnh flash sale và thống kê được đối chiếu với phiên bản main dùng cho lần kiểm chứng
+mới. Danh mục ảnh kèm vai trò, thao tác và fixture được lưu cùng báo cáo.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/01-home.png}\\
+\small(a) Trang chủ và sản phẩm
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/03-product-details.png}\\
+\small(b) Chi tiết và đánh giá
+\end{minipage}\\[0.35cm]
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/12-seller-products.png}\\
+\small(c) Danh sách sản phẩm của shop
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/13-seller-product-form.png}\\
+\small(d) Form sửa sản phẩm
+\end{minipage}
+\caption{Giao diện tra cứu và quản lý sản phẩm}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/04-cart-two-shops.png}\\
+\small(a) Giỏ hàng được nhóm theo shop
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/05-checkout-two-shops.png}\\
+\small(b) Checkout hai shop
+\end{minipage}\\[0.35cm]
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/06-buyer-orders-success.png}\\
+\small(c) Hai đơn sau checkout thành công
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=4.9cm,keepaspectratio]{screenshots/11-seller-orders-delivered.png}\\
+\small(d) Seller hoàn tất giao hàng
+\end{minipage}
+\caption{Luồng giỏ hàng, checkout và xử lý đơn}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=5.2cm,keepaspectratio]{screenshots/22-flash-sale.png}\\
+\small(a) Flash sale và số suất còn lại
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\includegraphics[width=\linewidth,height=5.2cm,keepaspectratio]{screenshots/23-admin-stats.png}\\
+\small(b) Thống kê toàn sàn
+\end{minipage}
+\caption{Giao diện F8 và F9 trên phiên bản tích hợp}
+\end{figure}
+
+\subsection{Kiểm thử và đánh giá}
 \label{sec:testing}
-Script \code{backend/scripts/smoke-test.js} (\code{npm run smoke}) gọi API thật và kiểm tra cả trường hợp đúng lẫn sai: thiếu quyền
-(403), vi phạm khóa ngoại (409), shop bị khóa, tên thuộc tính bắt đầu bằng \code{\$} (chặn NoSQL injection), danh mục không phải lá,
-xóa sản phẩm đã có đơn, dữ liệu khớp ở cả Oracle và MongoDB sau khi thêm/sửa/xóa; hai người tranh suất flash sale cuối; checkout
-hai shop, thử lại cùng \code{requestId}, rollback khi một shop hết hàng. Kết quả chạy lại trên \code{main} ngày 25/11/2026 sau khi gộp
-nhánh của cả nhóm:
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{|L{5.6cm}|L{6.6cm}|C{2.4cm}|}
-\hline
-\rowcolor{gray!15}\textbf{Bộ kiểm thử} & \textbf{Phạm vi} & \textbf{Kết quả} \\ \hline
-\code{npm run smoke} & API thật trên hai DBMS, F1--F9, phân quyền & \textbf{61/61} \\ \hline
-\code{npm run smoke:recovery} & Lỗi dọn giỏ MongoDB sau khi Oracle đã commit & \textbf{7/7} \\ \hline
-\code{npm run test:orders} & Logic checkout/hủy đơn (giả lập DB) & \textbf{21/21} \\ \hline
-\code{npm run test:topic} & Bộ đọc script SQL, kiểm tra trước của topic 03 & \textbf{10/10} \\ \hline
-Kiểm thử giao diện & 19 trang của người mua, người bán, quản trị; mua -- đặt hàng -- hủy đơn trên trình duyệt & Không lỗi API \\ \hline
-\end{tabular}
-\caption{Kết quả kiểm thử sau khi gộp}
-\end{table}
-Ngoài ra có bộ Postman \code{docs/api/BKMart.postman\_collection.json} và load test \code{flash-sale.mjs} (mục~\ref{sec:concurrency}).
+Phiên bản dùng để đối chiếu là nhánh \code{main}, commit \code{a3efa40} ngày 28/11/2026.
+Các kiểm tra được chạy trong checkout riêng với schema Oracle và database MongoDB mới, tách khỏi
+dữ liệu làm việc. Bộ seed ban đầu có 2.000 sản phẩm và 5.000 đơn hàng; các ca kiểm tra thêm fixture
+phù hợp với từng nghiệp vụ. Oracle và tiến trình Node trong phép đo tải được cấu hình cùng múi giờ
+\code{Asia/Ho\_Chi\_Minh}, để các giá trị TIMESTAMP và thời gian mở bán được diễn giải thống nhất.
 
-\subsection{Hướng dẫn chạy}
-\begin{lstlisting}
-cp .env.example .env
-npm install
-docker compose up -d          # wait until oracle and mongo are "healthy"
-npm run db:reset              # create schema + seed data
-npm run db:migrate            # only for an old DB: add CHECKOUT_REQUESTS
-npm run dev:backend           # http://localhost:4000/api
-npm run dev:frontend          # http://localhost:5173
+Smoke test gọi API thật, bao gồm đường đi thành công và các trường hợp bị từ chối: thiếu xác thực
+hoặc quyền, shop bị khóa, xóa sản phẩm đang được tham chiếu, dữ liệu không hợp lệ, review khi chưa
+mua hàng, tranh món cuối, checkout hai shop và hủy đơn. Các ca transaction đối chiếu cả số đơn,
+chi tiết, payment, kho và lượt voucher sau lỗi, thay vì chỉ kiểm tra response.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{0.25\linewidth}p{0.49\linewidth}p{0.19\linewidth}@{}}
+\caption{Kết quả kiểm chứng phiên bản main ngày 28/11/2026}\\
+\hline \textbf{Bộ kiểm tra} & \textbf{Phạm vi} & \textbf{Kết quả} \\ \hline
+\endfirsthead
+\hline \textbf{Bộ kiểm tra} & \textbf{Phạm vi} & \textbf{Kết quả} \\ \hline
+\endhead
+\code{npm run smoke} & API F1--F9, quyền truy cập và dữ liệu giao dịch trên hai DBMS & \textbf{61/61} \\ \hline
+\code{npm run smoke:recovery} & Oracle đã commit nhưng cleanup Mongo lỗi; retry không trừ kho lần hai và giữ revision mới & \textbf{7/7} \\ \hline
+\code{npm run test:orders} & Logic checkout/hủy đơn và helper Oracle; dùng DB/driver giả trong unit test & \textbf{21/21} \\ \hline
+\code{npm run test:topic} & Parser SQL và kiểm tra đối số trước khi chạy thí nghiệm & \textbf{10/10} \\ \hline
+Build frontend & Đóng gói production bằng Vite, 93 module & \textbf{Đạt} \\ \hline
+Điều hướng giao diện & 24 đường dẫn public, buyer, seller và admin; chỉ đọc, không gửi thao tác mua/sửa/sao lưu & \textbf{24/24} \\ \hline
+Load test flash sale & 200 yêu cầu mua đồng thời cho đợt có 10 suất; đối chiếu số bán trong DB & \textbf{10/10 suất} \\ \hline
+\end{longtable}}
+
+Trong lượt load test, có 10 response HTTP 201 và 190 response HTTP 409, không có mã lỗi khác;
+số suất đã bán là 10 và số suất còn lại bằng 0. Kịch bản một người gửi năm yêu cầu mua đồng thời
+ở một đợt khác chỉ tạo một lần mua thành công. Truy vấn Oracle độc lập xác nhận có đúng 10 đơn,
+10 dòng chi tiết, 10 payment và 10 bản ghi giữ suất; số tiền payment khớp tổng đơn.
+Client và API của phép đo tải chạy trên mạng nội bộ
+Docker, dùng cùng mã main và cùng cấu hình pool; kết quả này xác nhận không bán vượt suất trong
+kịch bản đã thử, không phải cam kết throughput cho mọi cấu hình triển khai.
+
+Unit test không thay thế kiểm thử transaction thực tế. Kiểm tra recovery dùng hai DBMS thật và
+chủ động ném exception ở bước dọn giỏ sau commit; điều này chứng minh đường phục hồi của ứng dụng,
+không phải một lần Mongo server thực sự bị mất kết nối. Các thử nghiệm crash và benchmark ở chương
+Transaction được ghi riêng theo đúng phiên bản, thời điểm và cấu hình chạy.
+
+API backup có trong ứng dụng, nhưng lần kiểm chứng chương này không khởi chạy Data Pump hay
+\code{mongodump} trên container dùng chung. Bộ Postman trong \code{docs/api/} cung cấp request,
+biến token và ví dụ body để thực hiện kiểm tra thủ công theo phiên bản API tương ứng.
+
+\subsection{Hướng dẫn chạy và giới hạn hiện tại}
+
+Với một môi trường demo mới, tạo cấu hình, cài dependency và khởi động hai DBMS trước khi tạo
+schema và seed. Các lệnh khởi tạo schema dưới đây xóa và dựng lại bảng trong schema được cấu hình;
+chỉ dùng cho dữ liệu demo có thể tạo lại.
+
+\begin{lstlisting}[caption={Khởi tạo môi trường demo mới bằng PowerShell}]
+Copy-Item .env.example .env
+npm ci
+npm run db:up
+# Wait until Oracle and MongoDB are ready.
+npm run db:schema
+npm run db:seed
 \end{lstlisting}
-Tài khoản demo (mật khẩu \code{123456}): \code{admin@bkmart.vn}, \code{seller1@bkmart.vn}, \code{buyer1@bkmart.vn}.
-Chạy lại thí nghiệm của một chủ đề: \code{npm run topic -{}- 01-storage}.
+
+Với database đã có dữ liệu, chỉ chạy migration bổ sung cần thiết, chẳng hạn
+\code{npm run db:migrate}; không chạy lại lệnh reset. Sau đó mở hai terminal riêng cho backend và frontend:
+
+\begin{lstlisting}
+# Terminal 1
+npm run dev:backend       # http://localhost:4000/api
+
+# Terminal 2
+npm run dev:frontend      # http://localhost:5173
+\end{lstlisting}
+
+Tài khoản demo gồm \code{admin@bkmart.vn}, \code{seller1@bkmart.vn} và
+\code{buyer1@bkmart.vn}, cùng mật khẩu \code{123456}. Các cấu hình và tài khoản này phục vụ bài tập.
+Có thể chạy lại smoke bằng \code{npm run smoke}, hoặc thí nghiệm theo chủ đề bằng
+\code{npm run topic -{}- 03-transaction}.
+
+Ứng dụng hiện ghi nhận COD, BANK và EWALLET trong CSDL; chưa tích hợp cổng thu hoặc hoàn tiền
+bên ngoài. COD được cập nhật PAID khi giao thành công; BANK/EWALLET cần cơ chế xác nhận thanh
+toán riêng. Phí vận chuyển trong luồng checkout đang bằng 0; giỏ lưu theo productId và chưa thực hiện
+tính giá giao dịch theo lựa chọn biến thể. MongoDB replica set một node đáp ứng yêu cầu transaction
+của bài tập, nhưng không cung cấp dự phòng khi node hoặc máy chủ duy nhất gặp sự cố.
+
+Các giới hạn này xác định phạm vi của bản demo. Trong phạm vi đó, các cơ chế ràng buộc tại DBMS,
+transaction Oracle và đối soát giỏ giúp quy trình mua hàng có hành vi rõ ràng khi xảy ra lỗi hoặc
+yêu cầu đồng thời, đồng thời thể hiện được vai trò bổ sung của hai mô hình dữ liệu.
