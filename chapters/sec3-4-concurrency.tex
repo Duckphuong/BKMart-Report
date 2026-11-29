@@ -1,0 +1,326 @@
+% ---------------------------------------------------------------
+% Mục 3.4: Concurrency control (TV4 - Lê Sĩ Nhật Quang)
+% Chạy lại thí nghiệm: npm run topic -- 04-concurrency
+%   node topics/04-concurrency/load/oversell-bench.mjs
+%   node topics/04-concurrency/load/flash-sale.mjs   (cần backend đang chạy)
+% ---------------------------------------------------------------
+\subsection{Concurrency control (TV4)}
+\label{sec:concurrency}
+
+\subsubsection{Bài toán đặt ra}
+Một sàn thương mại điện tử hiếm khi gặp sự cố chỉ vì một người dùng thao tác sai. Phần lớn các lỗi khó phát hiện lại xuất hiện khi
+nhiều người cùng thao tác \emph{đúng} vào cùng một thời điểm. Để hình dung, giả sử một sản phẩm chỉ còn 10 chiếc và có hai người
+mua bấm nút đặt hàng gần như đồng thời. Cả hai cùng đọc thấy tồn kho bằng 10, cùng trừ đi 1 trong bộ nhớ của mình và cùng ghi lại
+giá trị 9. Kết quả là hệ thống đã nhận hai đơn hàng nhưng tồn kho chỉ giảm một đơn vị, vì lần ghi sau đã đè mất lần ghi trước.
+Hiện tượng này được gọi là \textit{lost update} (mất cập nhật). Nếu đặt tình huống đó vào một đợt \textit{flash sale}\footnote{Đợt
+bán giá rất thấp trong thời gian ngắn với số lượng giới hạn, thường gây ra lượng truy cập dồn dập vào đúng thời điểm mở bán.}, khi
+khoảng 200 người cùng bấm ``Mua ngay'' trong vòng một giây, lỗi mất cập nhật sẽ dẫn tới \textit{oversell} (bán vượt số lượng thực
+có): số đơn hệ thống đã xác nhận nhiều hơn hẳn số suất, và sàn buộc phải hủy đơn của khách hàng.
+
+Ngoài mất cập nhật, khi nhiều giao dịch chạy song song còn có thể gặp ba hiện tượng khác. Hiện tượng \textit{dirty read} (đọc dữ
+liệu bẩn) xảy ra khi một giao dịch đọc phải dữ liệu mà giao dịch khác chưa xác nhận lưu và sau đó có thể bị hủy. Hiện tượng
+\textit{non-repeatable read} (đọc không lặp lại được) xảy ra khi cùng một dòng dữ liệu được đọc hai lần trong một giao dịch nhưng
+cho hai giá trị khác nhau. Còn hiện tượng \textit{phantom} (dòng ``ma'') xảy ra khi cùng một điều kiện tìm kiếm được thực hiện hai
+lần nhưng trả về số dòng khác nhau. Cơ chế \textit{concurrency control} (kiểm soát đồng thời) ra đời để giải quyết các vấn đề trên:
+nó bảo đảm rằng các giao dịch, dù chạy xen kẽ nhau, vẫn cho ra kết quả giống như khi chúng được thực hiện lần lượt từng giao dịch một.
+
+\subsubsection{Lý thuyết cốt lõi}
+Có hai cách tiếp cận chính đối với kiểm soát đồng thời. Cách tiếp cận \textit{pessimistic} (bi quan) giả định rằng xung đột sẽ
+thường xuyên xảy ra, vì vậy dữ liệu được khóa lại trước khi sửa và người đến sau phải xếp hàng chờ. Ưu điểm của cách này là không
+giao dịch nào phải làm lại, nhưng khóa càng được giữ lâu thì hàng chờ càng dài; ngoài ra, nếu hai giao dịch giữ khóa của nhau và cùng
+chờ nhau thì cả hai sẽ rơi vào \textit{deadlock} (bế tắc), tức là không giao dịch nào có thể tiếp tục. Ngược lại, cách tiếp cận
+\textit{optimistic} (lạc quan) giả định rằng xung đột hiếm khi xảy ra, nên cho phép mọi giao dịch cùng thực hiện và chỉ kiểm tra
+xung đột tại thời điểm ghi; giao dịch nào thua thì bị hủy và phải làm lại từ đầu. Cách này không có hàng chờ và không có bế tắc,
+song khi mức độ tranh chấp cao, phần lớn công sức xử lý sẽ bị bỏ đi do các giao dịch phải thử lại liên tục. Như vậy, việc chọn cách
+tiếp cận nào thực chất là chọn giữa \emph{thời gian chờ} và \emph{số lần làm lại}. Hai hệ quản trị cơ sở dữ liệu trong đề tài đứng ở
+hai phía khác nhau của sự đánh đổi này.
+
+\paragraph{Cơ chế của Oracle.}
+Oracle đọc dữ liệu theo mô hình \textit{MVCC} (\textit{Multi-Version Concurrency Control}, kiểm soát đồng thời bằng nhiều phiên bản
+dữ liệu). Mỗi câu lệnh đọc nhìn thấy một ảnh dữ liệu nhất quán tại một thời điểm, được đánh dấu bằng \textit{SCN}\footnote{\textit{System
+Change Number}: số thứ tự tăng dần mà Oracle gán cho mỗi thay đổi đã được xác nhận, dùng làm ``đồng hồ'' nội bộ của cơ sở dữ liệu.}.
+Nếu dòng cần đọc đang bị một giao dịch khác sửa dở, Oracle dựng lại phiên bản cũ của dòng đó từ vùng \textit{undo}\footnote{Vùng lưu
+giá trị cũ của dữ liệu trước khi bị sửa, dùng để hủy giao dịch và để cung cấp phiên bản cũ cho người đọc.} thay vì bắt người đọc
+phải chờ. Nhờ vậy, trong Oracle người đọc không chặn người ghi và người ghi cũng không chặn người đọc. Khi ghi, Oracle chỉ khóa đúng
+dòng bị sửa (khóa loại \textit{TX lock}) và không bao giờ nâng lên thành khóa cả bảng; người ghi thứ hai vào cùng dòng sẽ phải chờ tới
+khi người thứ nhất \textit{commit} (xác nhận lưu) hoặc \textit{rollback} (hủy bỏ).
+
+Đối với bài toán flash sale, chi tiết quan trọng nhất của Oracle là cơ chế \textit{write consistency} (nhất quán khi ghi). Khi một câu
+lệnh \code{UPDATE ... WHERE} phải chờ khóa, sau khi lấy được khóa Oracle sẽ kiểm tra lại điều kiện \code{WHERE} trên phiên bản
+\emph{mới nhất} của dòng; nếu điều kiện không còn đúng, câu lệnh không sửa gì cả. Về mức cô lập\footnote{Mức cô lập
+(\textit{isolation level}) quy định một giao dịch được phép nhìn thấy thay đổi của các giao dịch khác tới đâu.}, Oracle mặc định dùng
+\code{READ COMMITTED}, tức là mỗi câu lệnh nhìn thấy dữ liệu đã được xác nhận tại thời điểm câu lệnh đó bắt đầu. Ở mức cao hơn là
+\code{SERIALIZABLE}, cả giao dịch nhìn thấy cùng một ảnh dữ liệu từ lúc bắt đầu, và nếu giao dịch định sửa một dòng đã bị người khác
+sửa sau thời điểm đó thì Oracle báo lỗi \textbf{ORA-08177}. Ngoài ra, lập trình viên có thể chủ động khóa dòng bằng câu lệnh
+\code{SELECT ... FOR UPDATE} với ba biến thể: \code{NOWAIT} (không chờ mà báo lỗi \textbf{ORA-00054} ngay), \code{WAIT n} (chờ tối đa
+$n$ giây) và \code{SKIP LOCKED} (bỏ qua các dòng đang bị khóa). Cái giá của việc cho phép chờ là khả năng xảy ra bế tắc. Oracle tự
+phát hiện vòng chờ và hủy câu lệnh của một trong hai phiên với lỗi \textbf{ORA-00060}; phiên bị hủy phải tự thực hiện rollback.
+
+\paragraph{Cơ chế của MongoDB.}
+MongoDB, với bộ máy lưu trữ \textit{WiredTiger}, kiểm soát đồng thời ở mức \textit{document}\footnote{Đơn vị lưu trữ của MongoDB,
+tương tự một bản ghi nhưng có cấu trúc lồng nhau dạng JSON.} và theo cách tiếp cận lạc quan. Mọi thao tác ghi trên \emph{một}
+document đều có tính nguyên tử, nghĩa là hoặc thực hiện trọn vẹn hoặc không thực hiện gì, kể cả khi sửa nhiều trường hay nhiều phần tử
+của mảng cùng lúc. Vì thế, lệnh \code{findOneAndUpdate} kèm điều kiện có thể vừa kiểm tra vừa ghi trong một bước duy nhất. Giao dịch
+trên nhiều document (\textit{multi-document transaction}) chỉ dùng được khi MongoDB chạy ở chế độ \textit{replica set} (nhóm máy chủ
+sao chép dữ liệu cho nhau) và áp dụng \textit{snapshot isolation} (cô lập theo ảnh chụp): giao dịch đọc một ảnh dữ liệu nhất quán và
+không bao giờ thấy dữ liệu chưa được xác nhận.
+
+Điểm khác biệt cơ bản so với Oracle nằm ở thời điểm hai giao dịch ghi trùng nhau. Giao dịch thứ hai, khi sửa vào document mà giao dịch
+thứ nhất đang giữ, sẽ không chờ mà nhận ngay lỗi \textbf{\code{WriteConflict} (mã 112)}, kèm nhãn \code{TransientTransactionError}
+cho biết đây là lỗi tạm thời và có thể thử lại. Khi đó ứng dụng, hoặc driver thông qua hàm \code{session.withTransaction}, phải chạy
+lại toàn bộ giao dịch. MongoDB không có lệnh nào tương đương \code{SELECT ... FOR UPDATE}; vì vậy, nếu muốn kiểm soát một chuỗi thao
+tác ``đọc rồi ghi'' ở tầng ứng dụng, lập trình viên phải tự thêm một trường \code{version} (số phiên bản) và chỉ ghi khi số phiên bản
+chưa bị người khác thay đổi, tức là áp dụng kỹ thuật \textit{optimistic locking} (khóa lạc quan). Bù lại, do không giao dịch nào phải
+chờ giao dịch nào, MongoDB không gặp bế tắc theo kiểu của Oracle.
+
+\subsubsection{Cách thực hiện và nguồn số liệu}
+{\RaggedRight Chạy lại toàn bộ: \code{npm run topic -{}- 04-concurrency}, sau đó
+\code{node topics/\allowbreak{}04-concurrency/\allowbreak{}load/\allowbreak{}oversell-bench.mjs} và
+\code{node topics/\allowbreak{}04-concurrency/\allowbreak{}load/\allowbreak{}flash-sale.mjs} (cần backend đang chạy, \code{ORACLE\_POOL\_MAX=50}).
+Dọn dữ liệu: \code{npm run topic -{}- 04-concurrency -{}-file=99 -{}-cleanup}.\par}
+
+Các thí nghiệm chỉ sử dụng ba bảng \code{EXP\_FLASH\_STOCK}, \code{EXP\_FLASH\_ORDERS}, \code{EXP\_FLASH\_SLOTS} và hai collection
+\code{exp\_flash\_stock}, \code{exp\_flash\_orders}, hoàn toàn tách biệt với dữ liệu của ứng dụng. Bảng tồn kho thí nghiệm được cố ý
+bỏ ràng buộc \code{CHECK (stock >= 0)} để hiện tượng bán vượt số lượng có thể quan sát được khi không có kiểm soát; bảng thật của ứng
+dụng thì vẫn có ràng buộc này.
+
+Khó khăn đầu tiên của chủ đề là phải tạo ra được các tình huống đồng thời \emph{có thể lặp lại}. Nếu mở hai cửa sổ SQL và thao tác
+bằng tay, mỗi lần chạy sẽ cho một thứ tự khác nhau và không thể ghi lại làm bằng chứng. Vì vậy, nhóm thực hiện viết script
+\code{oracle/01\_two\_sessions.sh} chạy bên trong container. Script này mở hai tiến trình \code{sqlplus} song song, gọi là phiên S1
+và S2, điều khiển thứ tự xen kẽ giữa chúng bằng lệnh \code{DBMS\_SESSION.SLEEP}, và in kèm thời điểm chính xác tới phần trăm giây cho
+mỗi dòng nhật ký thông qua thủ tục \code{exp\_log}. Chỉ cần đối chiếu hai cột thời gian là có thể biết phiên nào phải chờ phiên nào và
+chờ trong bao lâu. Ở phía MongoDB, công cụ \code{mongosh} chỉ chạy một luồng, nên script \code{mongo/01\_oversell\_and\_atomic.js}
+mô phỏng \textit{race condition}\footnote{Tình huống kết quả phụ thuộc vào thứ tự ngẫu nhiên mà các thao tác song song được thực hiện.}
+bằng cách cho 20 người mua đọc tồn kho trước rồi mới lần lượt ghi. Trong khi đó, script \code{mongo/02\_write\_conflict.js} mở hai
+phiên làm việc có giao dịch thật trên máy chủ và cho chúng cùng sửa một document.
+
+Phần đo tải được viết bằng Node.js để tạo ra các yêu cầu thực sự đồng thời. Script \code{load/oversell-bench.mjs} gửi
+\textbf{200 yêu cầu cùng lúc} bằng hàm \code{Promise.all} để tranh nhau \textbf{10 suất}, lần lượt với bốn cách giữ suất trên mỗi hệ
+quản trị. Phía Oracle sử dụng \textit{connection pool} (nhóm kết nối được mở sẵn và dùng chung) gồm 50 kết nối, còn phía MongoDB đặt
+\code{maxPoolSize = 50}. Con số 50 được chọn có chủ đích: nhóm kết nối mặc định của thư viện \code{oracledb} chỉ có 4 kết nối, khi đó
+200 yêu cầu sẽ phải xếp hàng ngay ở tầng thư viện và mức độ tranh chấp bên trong cơ sở dữ liệu thấp hơn thực tế rất nhiều. Mỗi cách
+được chạy một lần để làm nóng bộ đệm rồi đo \textbf{5 lần}, và trước mỗi lần đo tồn kho được đặt lại về 10. Một lần đo được coi là
+\emph{sai} nếu số đơn vượt quá 10, tồn kho bị âm, hoặc tổng số đơn và tồn kho cuối khác 10, vì trường hợp cuối là dấu hiệu của mất
+cập nhật. Cuối cùng, script \code{load/flash-sale.mjs} kiểm tra trực tiếp API của ứng dụng: script đăng nhập bằng tài khoản quản trị
+viên, tạo một đợt flash sale 10 suất bắt đầu ngay, đăng ký 200 tài khoản người mua, cho cả 200 tài khoản cùng gọi
+\code{POST /api/flash-sales/:id/buy}, sau đó cho một tài khoản bấm mua 5 lần liên tiếp ở một đợt khác.
+
+Số liệu được lấy từ thư mục \code{topics/04-\allowbreak{}concurrency/\allowbreak{}results/}, gồm các tệp
+\code{oracle-01\_\allowbreak{}two\_\allowbreak{}sessions.txt}, \code{mongo-01\_\allowbreak{}oversell\_\allowbreak{}and\_\allowbreak{}atomic.txt},
+\code{mongo-02\_\allowbreak{}write\_\allowbreak{}conflict.txt}, \code{oversell-\allowbreak{}bench.csv} và \code{flash-\allowbreak{}sale-\allowbreak{}api.csv}.
+Lần chạy đầy đủ được dùng trong báo cáo thực hiện ngày 14/11/2026 trên máy của TV4 (Windows 11, Docker Desktop, container
+\code{bkmart-oracle} và \code{bkmart-mongo}). Tối cùng ngày, TV4 chạy lại toàn bộ sau khi sửa script; thời gian đo lệch nhau vài chục
+phần trăm nhưng mọi kết luận về tính đúng sai vẫn giữ nguyên.
+
+\subsubsection{TN1 -- Hai phiên chạy xen kẽ trên Oracle}
+Kịch bản đầu tiên tái hiện đúng lỗi kinh điển mà lập trình viên mới thường mắc: đọc tồn kho vào một biến, xử lý một lúc, rồi ghi lại
+giá trị đã tính sẵn. Phiên S1 đọc được \code{stock = 10} lúc 14:21:59,14; phiên S2 đọc lúc 14:22:00,14 và cũng thấy 10, bởi vì S1 chưa
+commit nên S2 đọc phiên bản cũ từ vùng undo mà không bị chặn. Đến lúc ghi, S2 phải chờ S1 nhả khóa, sau đó ghi đè giá trị 9 mà nó đã
+tính từ trước. Kết quả là bảng \code{EXP\_FLASH\_ORDERS} có hai đơn nhưng tồn kho chỉ giảm từ 10 xuống 9. Điều đáng chú ý là Oracle
+hoàn toàn không hoạt động sai: khóa dòng vẫn có hiệu lực và S2 vẫn chờ đúng lượt. Lỗi nằm ở chỗ giá trị mà S2 ghi xuống được tính từ
+một lần đọc đã cũ, và cơ chế khóa không có cách nào biết được điều đó.
+
+Lỗi trên biến mất ngay khi phép tính được chuyển vào bên trong câu lệnh, vì lúc đó cơ sở dữ liệu tự đọc và tự trừ trên giá trị hiện
+tại thay vì nhận một con số do ứng dụng tính sẵn:
+\begin{lstlisting}[language=OracleSQL]
+-- S1 and S2 run the same statement, S2 starts 1 second later
+UPDATE exp_flash_stock SET stock = stock - 1
+ WHERE product_id = 1 AND stock > 0;      -- SQL%ROWCOUNT = 0 means sold out
+\end{lstlisting}
+Với câu lệnh này, S2 chờ S1 commit trong khoảng 1 giây, sau đó Oracle kiểm tra lại điều kiện \code{stock > 0} trên giá trị mới nhất là
+9 và trừ tiếp xuống 8. Hệ thống ghi nhận hai đơn và tồn kho giảm đúng hai đơn vị. Đây là ví dụ rõ ràng nhất của cơ chế nhất quán khi
+ghi, đồng thời cũng là cách mà chức năng F8 của ứng dụng dùng để giữ suất.
+
+Kịch bản thứ ba so sánh hai mức cô lập. Ở mức \code{READ COMMITTED}, S1 đọc sản phẩm 2 hai lần cách nhau 3 giây; giữa hai lần đọc, S2
+bán 3 suất và commit. Kết quả là lần đầu S1 thấy 10, lần sau thấy 7. Nói cách khác, một báo cáo tồn kho chạy trong thời gian dài sẽ
+cộng gộp những con số không cùng một thời điểm. Khi chuyển S1 sang mức \code{SERIALIZABLE}, hai lần đọc đều trả về 10 vì S1 nhìn toàn
+bộ giao dịch qua cùng một ảnh dữ liệu. Tuy nhiên, khi S1 định sửa chính dòng mà S2 vừa sửa, Oracle từ chối ngay với lỗi
+\textbf{ORA-08177: can't serialize access for this transaction} chỉ sau 0,01 giây, hoàn toàn không chờ. Đây chính là sự đánh đổi thực
+tế của mức \code{SERIALIZABLE}: dữ liệu đọc được nhất quán hơn, nhưng mọi xung đột khi ghi đều trở thành lỗi mà ứng dụng phải bắt và
+chạy lại giao dịch.
+
+Kịch bản thứ tư kiểm chứng tính chất người đọc không bị người ghi chặn. S1 cập nhật \code{stock = 0} rồi giữ giao dịch mở trong 3
+giây; ở giây thứ nhất, S2 thực hiện \code{SELECT} trên dòng đó và nhận ngay \code{stock = 10} (bản đã commit, được dựng lại từ vùng
+undo) trong cùng phần trăm giây. Nhờ tính chất này, trang sản phẩm vẫn hiển thị bình thường trong lúc một đơn hàng khác đang trừ kho.
+
+Kịch bản thứ năm cố ý tạo bế tắc bằng hai giỏ hàng cùng chứa sản phẩm 1 và 2 nhưng khóa theo thứ tự ngược nhau: S1 khóa sản phẩm 1
+rồi xin khóa sản phẩm 2, còn S2 khóa sản phẩm 2 rồi xin khóa sản phẩm 1. Từ thời điểm 14:23:51,32, hai phiên cùng chờ lẫn nhau. Đến
+14:23:54,80, tức khoảng 3,5 giây sau, Oracle phát hiện vòng chờ và trả lỗi \textbf{ORA-00060: deadlock detected} cho S1; S1 thực hiện
+rollback, nhờ đó S2 lấy được khóa và commit. Cần lưu ý rằng Oracle chỉ hủy \emph{câu lệnh} gây bế tắc chứ không hủy cả giao dịch của
+S1, do đó ứng dụng phải tự rollback; nếu không, S1 vẫn tiếp tục giữ khóa trên sản phẩm 1. Cách phòng tránh đơn giản nhất là quy định
+mọi luồng ghi nhiều sản phẩm luôn khóa theo thứ tự \code{product\_id} tăng dần.
+
+Kịch bản cuối cùng dùng bảng \code{EXP\_FLASH\_SLOTS} gồm 6 suất. S1 giữ các suất 1--3 bằng \code{FOR UPDATE} trong 3 giây. Trong
+thời gian đó, S2 thử \code{SELECT ... FOR UPDATE NOWAIT} trên suất 1 và nhận ngay lỗi \textbf{ORA-00054}; sau đó S2 chuyển sang
+\code{FOR UPDATE SKIP LOCKED} và lấy được các suất 4--6 ngay lập tức. Biến thể \code{SKIP LOCKED} phù hợp với các bài toán phân chia
+công việc như phân suất hoặc phân đơn cho nhiều tiến trình xử lý, nơi không quan trọng ai lấy dòng nào, miễn là không có hai bên lấy
+trùng một dòng.
+
+\subsubsection{TN2 -- Nguyên tử, version và WriteConflict trên MongoDB}
+Thí nghiệm này lặp lại câu hỏi của TN1 trên MongoDB: nếu 20 người mua cùng đọc tồn kho trước rồi mới ghi giá trị đã tính, điều gì sẽ
+xảy ra? Khi mỗi người ghi bằng lệnh \code{\$set qty = đã đọc - 1}, kết quả còn tệ hơn Oracle ở TN1: 20 đơn được tạo cho 10 suất, và
+giá trị \code{qty} cuối cùng là 9, tức là vừa bán vượt số lượng vừa mất cập nhật. Sở dĩ như vậy là vì \code{\$set} ghi đè một giá trị
+tuyệt đối, và không có cơ chế nào buộc người ghi sau phải đọc lại. Khi đổi sang một thao tác nguyên tử có điều kiện như sau:
+\begin{lstlisting}
+db.exp_flash_stock.findOneAndUpdate(
+  { _id: 1, qty: { $gt: 0 } },     // check and write in one atomic step
+  { $inc: { qty: -1 } })           // returns null when sold out
+\end{lstlisting}
+thì đúng 10 người mua được hàng, 10 người còn lại nhận thông báo hết suất, \code{qty = 0}, mà không cần giao dịch hay khóa nào. Phương
+án khóa lạc quan bằng trường \code{version} (đọc document, chỉ ghi khi \code{version} chưa đổi, nếu đã đổi thì đọc lại) cũng cho đúng
+10 đơn, nhưng phải thử lại tới 19 lần cho 20 người, nghĩa là gần như ai cũng thua ít nhất một lần trước khi ghi được.
+
+Script thứ hai mở hai phiên có giao dịch, gọi là T1 và T2. T1 giảm \code{qty} bằng \code{\$inc} nhưng chưa commit; lúc này T2 đọc
+vẫn thấy giá trị 10, chứng tỏ cơ chế cô lập theo ảnh chụp đã ngăn được việc đọc dữ liệu bẩn. Khi T2 ghi vào cùng document, MongoDB không
+cho T2 chờ T1 như Oracle mà trả về ngay lỗi \textbf{\code{WriteConflict} (code 112)} với
+\code{errorLabels = ["TransientTransactionError"]}, đồng thời hủy giao dịch của T2. Sau khi T1 commit (\code{qty = 9}), vòng thử lại
+dựa trên nhãn lỗi giúp T2 commit thành công ngay ở lần đầu tiên, \code{qty = 8}. Ngoài ra, một lệnh đọc nằm ngoài giao dịch, thực hiện
+trong lúc T1 đang giữ document, vẫn trả về bản đã commit sau 3 ms mà không bị chặn.
+
+\subsubsection{TN3 -- 200 yêu cầu đồng thời tranh 10 suất}
+Đây là thí nghiệm bắt buộc của chủ đề và cũng là thí nghiệm gần với tình huống thực tế nhất: một sản phẩm còn 10 suất, 200 yêu cầu
+đến cùng lúc, và mỗi hệ quản trị được thử với bốn cách giữ suất khác nhau. Với Oracle, bốn cách lần lượt là: (1) đọc \code{SELECT stock}
+rồi ghi \code{UPDATE SET stock = :v - 1}; (2) \code{UPDATE ... SET stock = stock - 1 WHERE stock > 0}; (3) khóa bằng
+\code{SELECT ... FOR UPDATE}, kiểm tra rồi mới \code{UPDATE}; (4) đặt \code{SET TRANSACTION ISOLATION LEVEL SERIALIZABLE}, đọc, ghi, và
+nếu gặp lỗi ORA-08177 thì rollback và thử lại (tối đa 50 lần). Với MongoDB, bốn cách tương ứng là: (1) \code{findOne} rồi
+\code{updateOne \$set}; (2) \code{findOneAndUpdate} có điều kiện; (3) khóa lạc quan bằng \code{version}, thay cho khóa bi quan mà
+MongoDB không hỗ trợ; (4) \code{session.withTransaction} gồm các bước đọc, \code{\$inc} và ghi đơn. Giữa bước đọc và bước ghi, script
+nhường \textit{event loop}\footnote{Vòng lặp sự kiện của Node.js, nơi các tác vụ bất đồng bộ được lần lượt đưa vào xử lý.} một nhịp
+bằng \code{setImmediate} để mô phỏng độ trễ mạng; nhờ đó tình trạng tranh chấp xuất hiện ổn định thay vì phụ thuộc vào may rủi. Kết quả
+trung bình của 5 lần đo được trình bày ở Bảng~\ref{tab:cc-bench}, trong đó \textit{throughput} (thông lượng) là số yêu cầu được xử lý
+trong một giây.
+
+Khi không có kiểm soát, cả hai hệ quản trị đều bán \textbf{200 đơn cho 10 suất} trong cả 5/5 lần đo. Giống như ở TN1, đây không phải lỗi
+của hệ quản trị mà là lỗi của lối viết ``đọc rồi mới ghi''. Ba cách còn lại trên mỗi hệ đều cho đúng 10 đơn, vì vậy sự khác biệt giữa
+chúng chỉ còn nằm ở chi phí. Cách nhanh nhất trên cả hai hệ là gộp việc kiểm tra và việc ghi thành một thao tác nguyên tử: Oracle mất
+110,1 ms (1.816 req/s), MongoDB mất 103,1 ms (1.941 req/s), và không có lần thử lại nào. Từ kết quả này có thể thấy, với một thao tác
+đơn lẻ trên một dòng hay một document, hai hệ quản trị gần như ngang nhau.
+
+Sự khác biệt lớn chỉ xuất hiện khi giao dịch gồm nhiều bước. Với \code{SELECT ... FOR UPDATE}, Oracle vẫn cho kết quả đúng mà không cần
+thử lại, vì 199 yêu cầu còn lại xếp hàng trên khóa dòng; cái giá phải trả là khóa bị giữ trong suốt một vòng đi và về giữa ứng dụng và
+cơ sở dữ liệu, nên tổng thời gian lên tới 406,6 ms, gấp khoảng 3,7 lần cách nguyên tử. Mức \code{SERIALIZABLE} cũng cho kết quả đúng
+nhưng phải thử lại trung bình 459,6 lần mỗi lượt đo (652,7 ms). Bên MongoDB, khóa lạc quan bằng \code{version} phải thử lại 1.317,4 lần
+(1.291,9 ms), còn giao dịch nhiều document là phương án chậm nhất với 3.447,2 ms, chỉ đạt 58 req/s và trung bình 1.945 lần thử lại cho
+200 yêu cầu. Con số 1.945 phản ánh rõ cái giá của cơ chế ``không chờ, báo xung đột rồi làm lại'' khi 200 giao dịch cùng nhắm vào
+\emph{một} document: ở mỗi lượt chỉ có một giao dịch thắng, các giao dịch còn lại đều bị hủy và phải chạy lại từ đầu.
+
+\subsubsection{TN4 -- Qua API thật của ứng dụng (F8)}
+Kết quả của TN3 chỉ có ý nghĩa nếu ứng dụng thật cũng hoạt động đúng như vậy. Vì thế, API mua flash sale của BKMart được thiết kế để
+thực hiện toàn bộ các bước sau trong \emph{một} giao dịch Oracle, trên cùng một kết nối:
+\begin{lstlisting}[language=OracleSQL]
+-- 1. reserve a slot: conditional update, rowsAffected = 0 -> HTTP 409 "sold out"
+UPDATE flash_sales SET sold = sold + 1
+ WHERE flash_sale_id = :id AND sold < quantity
+   AND SYSTIMESTAMP BETWEEN start_at AND end_at;
+-- 2. take stock (also conditional)
+UPDATE products SET stock = stock - 1, sold_count = sold_count + 1
+ WHERE product_id = :productId AND stock >= 1 AND status = 'ACTIVE';
+-- 3. INSERT INTO orders ... RETURNING order_id; INSERT INTO order_items; INSERT INTO payments
+-- 4. one slot per user: PK (flash_sale_id, user_id), duplicate -> ORA-00001 -> ROLLBACK -> HTTP 409
+INSERT INTO flash_sale_purchases (flash_sale_id, user_id, order_id) VALUES (:id, :userId, :orderId);
+\end{lstlisting}
+Thứ tự các bước trên được sắp xếp có chủ đích. Bước giữ suất được đặt đầu tiên để 190 yêu cầu không mua được bị loại ngay ở câu lệnh
+đầu, không để lại dòng dữ liệu nào cần hủy. Bước ghi vào bảng \code{FLASH\_SALE\_PURCHASES} được đặt cuối cùng và dựa vào khóa chính
+thay vì một câu \code{SELECT} kiểm tra trước. Câu kiểm tra trước chỉ có tác dụng trả về thông báo dễ hiểu cho người dùng, còn khi một
+người bấm mua nhiều lần cùng lúc thì chỉ ràng buộc do cơ sở dữ liệu quản lý mới chặn được. Ngoài ra, ràng buộc
+\code{CHECK (sold BETWEEN 0 AND quantity)} trong lược đồ là lớp bảo vệ sau cùng, phòng trường hợp sau này có người viết sai
+câu \code{UPDATE}.
+
+Với 200 tài khoản cùng gọi API cho một đợt 10 suất, hệ thống trả về \textbf{10} phản hồi 201 (mua thành công), \textbf{190} phản hồi 409
+(hết suất) và \textbf{0} lỗi khác; giá trị \code{sold} trong cơ sở dữ liệu đúng bằng \textbf{10/10}. Toàn bộ 200 yêu cầu hoàn tất trong
+1.964 ms (khoảng 102 req/s), với độ trễ \textit{p50} là 768 ms và \textit{p95} là 1.403 ms\footnote{p50 và p95 lần lượt là mức độ trễ
+mà 50\% và 95\% số yêu cầu không vượt quá.}. Thông lượng thấp hơn TN3 nhiều vì mỗi yêu cầu phải đi qua HTTP, xác thực JWT, kiểm tra tính
+hợp lệ của dữ liệu và một giao dịch gồm 6 câu lệnh, thay vì chỉ một câu \code{UPDATE}. Một tài khoản bấm mua 5 lần cùng lúc chỉ mua được
+\textbf{1} suất, \code{sold = 1}. Bộ \textit{smoke test} (kiểm thử nhanh các chức năng chính) của ứng dụng cũng có một trường hợp hai
+người tranh suất cuối cùng, và kết quả luôn là đúng một người nhận 201, người còn lại nhận 409.
+
+\subsubsection{Phân tích sự đánh đổi}
+Từ góc nhìn của người vận hành hệ thống, khác biệt giữa hai hệ quản trị không nằm ở chỗ hệ nào ``đúng'' hơn, bởi cả hai đều cho kết
+quả đúng nếu được dùng đúng cách. Khác biệt thực sự nằm ở chỗ chi phí sẽ dồn vào đâu khi mức độ tranh chấp tăng lên.
+
+Oracle dồn chi phí vào \emph{thời gian chờ}. Yêu cầu đến sau xếp hàng trên khóa dòng mà không phải làm lại, và lập trình viên có thể
+viết logic nhiều bước theo lối tuần tự quen thuộc với \code{FOR UPDATE}. Tuy nhiên, cách làm này kéo theo hai rủi ro cần được quản lý.
+Rủi ro thứ nhất là khóa bị giữ trong lúc chờ mạng: mọi khoảng trễ giữa ứng dụng và cơ sở dữ liệu trong lúc đang giữ khóa đều cộng thẳng
+vào thời gian chờ của những người phía sau, đó là lý do \code{FOR UPDATE} chậm hơn khoảng 3,7 lần so với câu \code{UPDATE} có điều kiện.
+Rủi ro thứ hai là bế tắc: một khi đã cho phép chờ thì phải có quy tắc về thứ tự khóa, và mọi đoạn mã xử lý lỗi đều phải nhớ rollback sau
+khi gặp ORA-00060.
+
+MongoDB thì ngược lại, dồn chi phí vào \emph{số lần làm lại}. Do không giao dịch nào phải chờ giao dịch nào, hệ thống không có bế tắc
+và không có hàng chờ khóa, điều này rất có lợi khi các thao tác được rải trên nhiều document khác nhau. Mặt khác, khi nhiều giao dịch
+cùng nhắm vào một document duy nhất, như tồn kho của một suất flash sale, phần lớn công sức xử lý bị bỏ đi: cần tới 1.945 lần thử lại
+chỉ để bán 10 suất. Lập trình viên cũng phải viết mã có tính \textit{idempotent} (chạy nhiều lần vẫn cho cùng một kết quả), vì hàm xử lý
+truyền vào \code{withTransaction} có thể bị gọi lại nhiều lần; nếu đặt nhầm một lệnh gửi email hay gọi cổng thanh toán vào đó, lệnh này
+sẽ bị thực hiện lặp lại. Do đó, cách dùng MongoDB hiệu quả là thiết kế dữ liệu sao cho mỗi nghiệp vụ chỉ cần sửa một document, rồi dùng
+các thao tác có điều kiện như \code{\$inc} hay \code{\$push}. Cách thiết kế này áp dụng được cho giỏ hàng, nhưng không áp dụng được cho
+flash sale, nơi một lượt mua phải chạm cùng lúc vào suất, tồn kho, đơn hàng, thanh toán và bảng ghi nhận mỗi người một suất.
+
+\subsubsection{So sánh và kết luận}
+Ba bảng dưới đây tổng hợp lại toàn bộ kết quả của chủ đề. Bảng~\ref{tab:cc-bench} trình bày số liệu đo tải của TN3, bảng tiếp theo liệt
+kê các hiện tượng quan sát được ở TN1 và TN2, và bảng cuối cùng so sánh hai hệ quản trị theo từng tiêu chí.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{1.7cm}|L{3.6cm}|C{1.6cm}|C{1.4cm}|C{1.7cm}|C{1.7cm}|C{1.5cm}|}
+\hline
+\rowcolor{gray!15}\textbf{DBMS} & \textbf{Cách} & \textbf{Đơn TB} & \textbf{Lần sai} & \textbf{Thời gian TB (ms)} & \textbf{Thông lượng (req/s)} & \textbf{Thử lại TB} \\ \hline
+Oracle & Không kiểm soát & \textbf{200} & 5/5 & 678,1 & 295 & 0 \\ \hline
+Oracle & \code{UPDATE} có điều kiện & 10 & 0/5 & \textbf{110,1} & \textbf{1.816} & 0 \\ \hline
+Oracle & \code{SELECT ... FOR UPDATE} & 10 & 0/5 & 406,6 & 492 & 0 \\ \hline
+Oracle & \code{SERIALIZABLE} + thử lại & 10 & 0/5 & 652,7 & 306 & 459,6 \\ \hline
+MongoDB & Không kiểm soát & \textbf{200} & 5/5 & 402,8 & 497 & 0 \\ \hline
+MongoDB & \code{\$inc} có điều kiện & 10 & 0/5 & \textbf{103,1} & \textbf{1.941} & 0 \\ \hline
+MongoDB & Optimistic \code{version} & 10 & 0/5 & 1.291,9 & 155 & 1.317,4 \\ \hline
+MongoDB & Transaction + thử lại & 10 & 0/5 & 3.447,2 & 58 & 1.945,0 \\ \hline
+\end{tabular}
+\caption{TN3: 200 yêu cầu đồng thời, 10 suất, trung bình 5 lần đo (\code{oversell-bench.csv})}
+\label{tab:cc-bench}
+\end{table}
+
+{\small
+\begin{longtable}{|C{0.6cm}|L{6.0cm}|L{8.0cm}|}
+\caption{TN1 và TN2: các hiện tượng quan sát được}\\
+\hline
+\rowcolor{gray!15}\textbf{\#} & \textbf{Kịch bản} & \textbf{Kết quả} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{\#} & \textbf{Kịch bản} & \textbf{Kết quả} \\ \hline
+\endhead
+O1 & Oracle: đọc rồi ghi \code{stock = v - 1} & 2 đơn, kho 10 $\rightarrow$ 9 (lost update) \\ \hline
+O2 & Oracle: \code{UPDATE ... WHERE stock > 0} & 2 đơn, kho 10 $\rightarrow$ 8; S2 chờ khoảng 1 s \\ \hline
+O3 & Oracle: \code{READ COMMITTED} / \code{SERIALIZABLE} & Đọc 10 rồi 7 / đọc 10 rồi 10, ghi báo ORA-08177 \\ \hline
+O4 & Oracle: đọc khi dòng đang bị khóa & Trả ngay bản đã commit, không chờ \\ \hline
+O5 & Oracle: khóa 2 sản phẩm ngược thứ tự & ORA-00060 sau khoảng 3,5 s, một phiên rollback \\ \hline
+O6 & Oracle: \code{NOWAIT} / \code{SKIP LOCKED} & ORA-00054 / lấy ngay suất 4--6 \\ \hline
+M1 & MongoDB: đọc rồi \code{\$set} (20 người) & 20 đơn, qty cuối 9 \\ \hline
+M2 & MongoDB: \code{findOneAndUpdate} có điều kiện & 10 đơn, qty 0, không thử lại \\ \hline
+M3 & MongoDB: optimistic \code{version} & 10 đơn, 19 lần thử lại \\ \hline
+M4 & MongoDB: 2 transaction sửa cùng document & \code{WriteConflict} (112), \code{TransientTransactionError}; thử lại thành công \\ \hline
+\end{longtable}
+}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{3.6cm}|L{5.4cm}|L{5.4cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{Oracle} & \textbf{MongoDB} \\ \hline
+Đọc nhất quán & MVCC dựa trên undo, theo SCN & Snapshot trong transaction \\ \hline
+Đơn vị khóa / xung đột & Dòng (TX lock), không leo thang & Document \\ \hline
+Khi hai người ghi trùng & Người sau \textbf{chờ} & Người sau nhận \code{WriteConflict}, \textbf{làm lại} \\ \hline
+Khóa bi quan tường minh & \code{FOR UPDATE}, \code{NOWAIT}, \code{WAIT n}, \code{SKIP LOCKED} & Không có \\ \hline
+Mức cô lập cao nhất & \code{SERIALIZABLE} (ORA-08177) & Snapshot \\ \hline
+Deadlock & Có, tự phát hiện (ORA-00060) & Không theo kiểu chờ khóa \\ \hline
+Thao tác nguyên tử 1 bản ghi & 110,1 ms, 1.816 req/s & 103,1 ms, 1.941 req/s \\ \hline
+Giao dịch nhiều bước, tranh chấp cao & \code{FOR UPDATE}: 406,6 ms, 0 lần thử lại & Transaction: 3.447,2 ms, 1.945 lần thử lại \\ \hline
+API thật (200 người, 10 suất) & 10/10 suất, 1 người bấm 5 lần mua được 1 & -- \\ \hline
+\end{tabular}
+\caption{Tổng hợp so sánh Oracle và MongoDB về kiểm soát đồng thời}
+\end{table}
+
+\noindent\textbf{Kết luận cho BKMart.} Dựa trên các kết quả trên, nhóm thực hiện quyết định đặt tồn kho và suất flash sale ở
+\textbf{Oracle} (bảng \code{FLASH\_SALES} và \code{PRODUCTS}). Mỗi lượt mua được kiểm soát bằng câu lệnh
+\code{UPDATE flash\_sales SET sold = sold + 1 WHERE ... AND sold < quantity} trong một giao dịch duy nhất, có ràng buộc
+\code{CHECK (sold BETWEEN 0 AND quantity)} làm lớp bảo vệ sau cùng và khóa chính \code{(flash\_sale\_id, user\_id)} để chặn một người
+mua hai lần. Mọi luồng ghi nhiều sản phẩm đều khóa theo thứ tự \code{product\_id} tăng dần nhằm tránh bế tắc. MongoDB vẫn là lựa chọn
+phù hợp cho những dữ liệu mà mỗi nghiệp vụ chỉ cần sửa một document, cụ thể là giỏ hàng: các thao tác có điều kiện như \code{\$inc},
+\code{\$push}, \code{\$pull} là đủ để bảo đảm tính đúng đắn mà không cần đến giao dịch nhiều document.

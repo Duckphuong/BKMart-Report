@@ -1,0 +1,552 @@
+% Slide thuyết trình BTL BKMart -- Oracle vs MongoDB qua 6 chủ đề DBMS
+% Biên dịch: cd slides && pdflatex slides.tex (chạy 2 lần)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{listings}
+
+\definecolor{bkblue}{RGB}{3,43,145}
+\definecolor{ora}{RGB}{199,70,52}
+\definecolor{mgo}{RGB}{19,128,79}
+\definecolor{codebg}{RGB}{246,248,250}
+
+\usetheme{default}
+\setbeamercolor{structure}{fg=bkblue}
+\setbeamercolor{frametitle}{fg=white,bg=bkblue}
+\setbeamercolor{title}{fg=bkblue}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{\begin{beamercolorbox}[wd=\paperwidth,ht=2.4ex,dp=1ex,leftskip=1em,rightskip=1em]{structure}%
+  \scriptsize\color{gray}BKMart -- Oracle vs MongoDB \hfill \insertsection \hfill \insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}}}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{frametitle}{\nointerlineskip\begin{beamercolorbox}[wd=\paperwidth,ht=3ex,dp=1.4ex,leftskip=1em]{frametitle}%
+  \usebeamerfont{frametitle}\insertframetitle\end{beamercolorbox}}
+
+\lstset{basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{codebg}, frame=single, rulecolor=\color{black!15},
+  breaklines=true, columns=fullflexible, showstringspaces=false, keywordstyle=\color{bkblue}\bfseries}
+\lstdefinelanguage{OracleSQL}[]{SQL}{morekeywords={FETCH,FIRST,ROWS,ONLY,RETURNING,FLASHBACK,PARTITION,INTERVAL,EXISTS,SKIP,LOCKED,NOWAIT}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\ORA}{\textcolor{ora}{\textbf{Oracle}}}
+\newcommand{\MGO}{\textcolor{mgo}{\textbf{MongoDB}}}
+\newcommand{\tv}[1]{\textcolor{gray}{\small(#1)}}
+\newcommand{\gl}[1]{\textcolor{gray}{(#1)}}
+\setbeamercolor{structure box}{bg=bkblue!8}
+\newcommand{\take}[1]{\vspace{4pt}\begin{beamercolorbox}[sep=4pt,rounded=true]{structure box}\small\textbf{Nhận xét:} #1\end{beamercolorbox}}
+\renewcommand{\arraystretch}{1.15}
+
+\title{So sánh Oracle và MongoDB qua 6 chủ đề DBMS}
+\subtitle{Bài tập lớn Hệ Quản trị CSDL -- ứng dụng sàn thương mại điện tử \textit{BKMart}}
+\author{Nhóm 1 -- L01\\[2pt]\small Nguyễn Đức Phương \and Đặng Hoàng Thành \and Nguyễn Mạnh Huy \and Lê Sĩ Nhật Quang}
+\institute{Khoa KH\&KT Máy tính -- Trường ĐH Bách Khoa, ĐHQG TP.HCM\\GVHD: Lê Thị Bảo Thu}
+\date{HK1 2026--2027}
+
+\begin{document}
+
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+% =====================================================================
+\section{Tổng quan}
+\begin{frame}{Đề tài và phân công}
+\small
+Đề tài trả lời một câu hỏi thực tế: với một sàn thương mại điện tử, \textbf{loại dữ liệu nào nên lưu ở Oracle và loại nào nên lưu
+ở MongoDB?} Để trả lời, mỗi chủ đề đều được thử nghiệm trên \emph{cả hai} hệ quản trị bằng script chạy lại được, có số đo cụ thể,
+rồi mới đưa ra kết luận.
+
+\vspace{6pt}
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Thành viên} & \textbf{Chủ đề chính} & \textbf{Chủ đề cộng điểm} & \textbf{Chức năng} \\ \midrule
+TV1 -- Nguyễn Đức Phương & 3.1 Data storage & 3.6 Backup \& recovery & F1, F2 \\
+TV2 -- Đặng Hoàng Thành & 3.2 Indexing & 3.5 Query processing & F3, F4 \\
+TV3 -- Nguyễn Mạnh Huy & 3.3 Transaction & -- & F5, F6, F7 \\
+TV4 -- Lê Sĩ Nhật Quang & 3.4 Concurrency control & -- & F8, F9 \\ \bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\footnotesize
+Chín chức năng gồm: F1 người bán quản lý sản phẩm, F2 danh mục và shop, F3 tìm kiếm và lọc, F4 chi tiết và đánh giá, F5 giỏ hàng,
+F6 đặt hàng, F7 đơn hàng, F8 \textit{flash sale} \gl{bán giá thấp, số lượng giới hạn}, F9 thống kê. Ứng dụng có đủ 8 loại truy vấn
+từ (a) Insert đến (h) Aggregate, và mỗi chủ đề đều được đưa vào ít nhất một chức năng.
+\end{frame}
+
+\begin{frame}{Cách tổ chức thí nghiệm}
+\small
+\begin{columns}[T]
+\column{0.55\textwidth}
+Mỗi chủ đề có một thư mục \code{topics/0X-...} gồm \code{oracle/*.sql}, \code{mongo/*.js} và \code{results/}. Lệnh
+\code{npm run topic -{}- <chủ đề>} chạy toàn bộ script bên trong container và ghi nguyên văn kết quả vào \code{results/}, nhờ đó
+mọi con số trên slide đều kiểm chứng lại được.
+
+\vspace{4pt}
+Hai hệ quản trị dùng \textbf{cùng một công thức sinh dữ liệu theo id}, nên luôn trả về đúng cùng một số dòng. Dữ liệu thí nghiệm
+nằm riêng trong các bảng và collection có tiền tố \code{exp\_}, không ảnh hưởng tới dữ liệu ứng dụng.
+
+\vspace{4pt}
+Mỗi phép đo được chạy một lần để làm nóng bộ đệm rồi lấy trung bình 5 lần. Kế hoạch thực thi được đọc bằng \code{DBMS\_XPLAN}
+(Oracle) và \code{explain("executionStats")} (MongoDB).
+\column{0.42\textwidth}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Phiên bản} \\ \midrule
+Oracle & 23ai Free (2 CPU, 2GB) \\
+MongoDB & 7.0, replica set \code{rs0} \\
+Bộ máy lưu trữ & WiredTiger \\
+Máy & Docker Desktop \\ \bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\footnotesize\textcolor{gray}{Mỗi thành viên đo trên máy riêng, vì vậy chỉ nên so sánh Oracle với MongoDB \emph{trong cùng một thí
+nghiệm}.}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+\section{3.1 Storage}
+\begin{frame}{3.1 Data storage -- lý thuyết \tv{TV1}}
+\small
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ tổ chức dữ liệu theo hai cấp. Ở cấp logic, dữ liệu đi từ tablespace, qua segment và extent, tới block 8KB là đơn vị đọc ghi
+nhỏ nhất; ở cấp vật lý là datafile, redo log và control file. Mỗi block chừa lại một phần trống \textbf{PCTFREE} cho các lệnh UPDATE
+làm dòng dài ra; khi hết chỗ, dòng bị chuyển sang block khác (\textit{row migration}). Oracle còn hỗ trợ phân vùng bảng, nén theo
+block (BASIC, ADVANCED) và kiểu \code{JSON} lưu ở dạng nhị phân OSON.
+\column{0.49\textwidth}
+\MGO\ lưu dữ liệu theo database, collection và \textit{document} \gl{bản ghi dạng JSON lồng nhau}, mỗi document tối đa
+\textbf{16MB}. Bộ máy WiredTiger lưu mỗi collection và mỗi index thành một tệp \code{.wt}, nén theo trang (snappy, zlib, zstd) và
+dùng nhật ký ghi trước kèm điểm lưu 60 giây. Người thiết kế phải tự chọn giữa \emph{nhúng} và \emph{tham chiếu}, và nếu muốn kiểm
+tra kiểu dữ liệu thì phải khai báo \code{\$jsonSchema}.
+\end{columns}
+\take{Oracle ràng buộc dữ liệu bằng lược đồ chặt chẽ và cung cấp nhiều công cụ cho dữ liệu lớn; MongoDB linh hoạt và nén sẵn, nhưng
+mọi ràng buộc đều do lập trình viên tự đảm nhận.}
+\end{frame}
+
+\begin{frame}{3.1 Thí nghiệm: thuộc tính theo ngành hàng và nén dữ liệu}
+\footnotesize
+\textbf{TN1:} laptop, áo, điện thoại và sách có những thuộc tính rất khác nhau. Với 100.000 sản phẩm, Oracle được thử ba thiết kế
+(EAV: mỗi thuộc tính một dòng; cột JSON; mỗi ngành một bảng), còn MongoDB dùng một document.
+
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \textbf{EAV} & \textbf{Cột JSON} & \textbf{Bảng riêng} & \textbf{MongoDB} \\ \midrule
+Số bảng / collection & 2 & 2 & 5 & \textbf{1} \\
+Dung lượng & 30MB & 24,3MB & 14,9MB & \textbf{8,75MB} \\
+Lọc laptop RAM 16GB, CPU AMD & 13,4 ms & 30,6 ms & \textbf{0,5 ms} & 35,0 ms \\
+Thêm thuộc tính cho 25.000 laptop & 380 ms & 1.190 ms & 90 ms + \code{ALTER} & 242 ms \\
+Ghi \code{pages = "ba trăm"} & nhận & nhận & chặn & nhận \\ \bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\textbf{TN2 -- nén 200.000 mô tả sản phẩm.} \ORA: NOCOMPRESS 64MB, BASIC nạp theo id 57MB, BASIC nạp có \code{ORDER BY}
+\textbf{10MB} (quét nhanh hơn 30 lần). \MGO: không nén 67,7MB, snappy 14,0MB, zstd 7,0MB, zstd với dữ liệu đã sắp xếp \textbf{4,7MB}.
+
+\take{Bảng riêng nhanh nhất nhưng mỗi thuộc tính mới lại đòi một lệnh thay đổi lược đồ. Oracle chỉ nén được các giá trị lặp lại
+trong cùng block nên phụ thuộc vào thứ tự nạp, còn WiredTiger nén cả trang nên luôn giảm được 80--90\%.}
+\end{frame}
+
+\begin{frame}{3.1 Thí nghiệm: PCTFREE, phân vùng, nhúng hay tham chiếu}
+\footnotesize
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{TN3 -- PCTFREE} (20.000 đơn, ghi chú dài thêm 80 byte)\\[2pt]
+\begin{tabular}{@{}crr@{}}
+\toprule
+\textbf{PCTFREE} & \textbf{Block} & \textbf{Dòng bị chuyển chỗ} \\ \midrule
+0 & 1.126 & 3.158 (15,8\%) \\
+10 & 1.252 & 1.176 (5,9\%) \\
+25 & 1.504 & \textbf{0} \\ \bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\textbf{TN4 -- phân vùng \code{ORDERS} theo tháng} (1 triệu đơn)\\[2pt]
+Truy vấn một tháng giảm từ 23,8 ms xuống \textbf{1,4 ms} nhờ \textit{partition pruning} \gl{chỉ đọc đúng phân vùng cần tìm}.
+Bỏ 6 tháng cũ: \code{DELETE} mất 270 ms, \code{DROP PARTITION} chỉ mất \textbf{62 ms}.
+\column{0.47\textwidth}
+\textbf{TN5 -- nhúng đánh giá vào sản phẩm (MongoDB)}\\[2pt]
+\scriptsize\begin{tabular}{@{}lrr@{}}
+\toprule
+& \textbf{Nhúng} & \textbf{Tách riêng} \\ \midrule
+Giới hạn & lỗi ở đánh giá 70.001 & không có \\
+Thêm 1 đánh giá & 114 ms & \textbf{4,9 ms} \\
+Đọc + 10 đánh giá & 13,9 ms & \textbf{1,9 ms} \\ \bottomrule
+\end{tabular}
+
+\vspace{6pt}
+Giỏ hàng thì ngược lại: 5 món chỉ chiếm 450 byte và luôn được đọc cùng nhau, nên nhúng \code{items} là hợp lý.
+\end{columns}
+\take{Quan hệ một -- nhiều không giới hạn phải được tách thành collection riêng; dữ liệu lịch sử tăng theo thời gian phù hợp với cơ
+chế phân vùng của Oracle.}
+\end{frame}
+
+% =====================================================================
+\section{3.2 Indexing}
+\begin{frame}{3.2 Indexing -- lý thuyết \tv{TV2}}
+\small
+Index giống như mục lục của một cuốn sách: tìm nhanh hơn nhiều, nhưng mỗi lần sửa nội dung lại phải sửa cả mục lục. Vì vậy index
+đổi \emph{tốc độ đọc} lấy \emph{chi phí ghi và dung lượng}. Với index ghép nhiều cột, thứ tự cột theo quy tắc \textbf{ESR}: cột lọc
+bằng (\textit{Equality}) đứng trước, cột sắp xếp (\textit{Sort}) ở giữa, cột lọc khoảng (\textit{Range}) đứng sau.
+
+\vspace{6pt}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ có B-Tree (unique, ghép, chiều giảm), \textbf{Function-Based} \gl{index trên biểu thức như \code{UPPER(name)}},
+\textbf{Bitmap} cho cột ít giá trị, Invisible index và index-only scan. Do B-Tree không lưu khóa toàn NULL, có thể giả lập index một
+phần bằng \code{CASE WHEN}.
+\column{0.49\textwidth}
+\MGO\ có single field, compound, \textbf{Multikey} \gl{index từng phần tử của mảng}, \textbf{Text} có trọng số,
+\textbf{Wildcard} \code{attributes.\$**}, \textbf{Partial} \gl{chỉ index một phần dữ liệu}, \textbf{TTL} \gl{tự xóa dữ liệu hết hạn}
+và covered query. Index được nén tiền tố, mỗi index là một tệp \code{.wt}.
+\end{columns}
+\take{Oracle mạnh về index trên biểu thức và cho báo cáo, còn MongoDB có sẵn các loại index dành cho dữ liệu linh hoạt như mảng,
+thuộc tính động, tìm kiếm toàn văn và dữ liệu tự hết hạn.}
+\end{frame}
+
+\begin{frame}[fragile]{3.2 Thí nghiệm: B-Tree, Function-Based, ESR (100.000 sản phẩm)}
+\footnotesize
+Bài toán: người mua gõ tên sản phẩm (Q1), hoặc chọn danh mục, lọc khoảng giá và sắp xếp theo bán chạy (Q2). Câu hỏi đặt ra là index
+nào giúp truy vấn không phải quét toàn bộ 100.000 sản phẩm.
+
+\vspace{2pt}
+\begin{tabular}{@{}lrlrl@{}}
+\toprule
+\textbf{Truy vấn / index} & \textbf{Oracle} & \textbf{Kế hoạch} & \textbf{Mongo} & \textbf{Kế hoạch} \\ \midrule
+Q1 tìm tên, chưa index & 18,42 ms & FULL & 40,80 ms & COLLSCAN \\
+Q1 B-Tree trên \code{name} & 17,05 ms & vẫn FULL (lọc \code{UPPER}) & 4,40 ms & IXSCAN \\
+Q1 Function-Based \code{UPPER(name)} & \textbf{0,04 ms} & RANGE SCAN & -- & -- \\ \midrule
+Q2 lọc + sắp xếp, chưa index & 3,22 ms & SORT + FULL & 52,00 ms & SORT + COLLSCAN \\
+Q2 sai thứ tự E-R-S & 0,05 ms & SORT, cost 173 & 1,40 ms & SORT, 500 keys \\
+Q2 đúng ESR & \textbf{0,02 ms} & \textbf{không SORT}, cost 25 & \textbf{0,80 ms} & \textbf{không SORT}, 33 keys \\ \midrule
+Q3 covering & 0,15 ms & cost 25 $\rightarrow$ 8 & 4,20 ms & 500 $\rightarrow$ \textbf{0 docs} \\ \bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\begin{lstlisting}[language=OracleSQL]
+CREATE INDEX ix_exp_esr ON exp_idx_products (category_id, status, sold_count DESC, price);
+\end{lstlisting}
+\take{Khi cột bị bọc trong một hàm, B-Tree thường không còn được dùng; Function-Based Index giúp truy vấn nhanh hơn 460 lần. Đặt
+đúng thứ tự ESR thì cả hai hệ đều bỏ hẳn được bước sắp xếp.}
+\end{frame}
+
+\begin{frame}{3.2 Thí nghiệm: index chuyên dụng và chi phí khi ghi}
+\footnotesize
+\begin{columns}[T]
+\column{0.53\textwidth}
+\textbf{TN2 -- index chuyên dụng}\\[2pt]
+\scriptsize\begin{tabular}{@{}p{1.9cm}p{2.0cm}p{2.0cm}@{}}
+\toprule
+\textbf{Kịch bản} & \textbf{Oracle} & \textbf{MongoDB} \\ \midrule
+3 cột ít giá trị & Bitmap \textbf{0,23 ms}, nhỏ hơn 18,7$\times$ & không có \\
+5\% đơn PENDING & 3.072 $\rightarrow$ \textbf{128 KB} & 892 $\rightarrow$ \textbf{64 KB} \\
+Thuộc tính động & JSON FBI 0,14 ms (phải biết trước đường dẫn) & Wildcard 19 ms (không cần biết trước) \\
+Mảng \code{tags} & 0,11 ms & Multikey 1,80 ms \\
+Cụm từ trong mô tả & \code{LIKE '\%..'} 25,95 ms & Text \textbf{13 ms} \\ \bottomrule
+\end{tabular}
+\column{0.44\textwidth}
+\textbf{TN3 -- chi phí ghi} (100.000 dòng)\\[2pt]
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Index phụ} & \textbf{Oracle INSERT} & \textbf{Mongo INSERT} \\ \midrule
+0 & 287 ms & 1.098 ms \\
+3 & 1.544 ms & 1.757 ms \\
+6 & \textbf{3.586 ms} (12,5$\times$) & 2.912 ms (2,7$\times$) \\ \bottomrule
+\end{tabular}
+
+\vspace{4pt}
+Với 6 index phụ, UPDATE trên Oracle chậm đi 19,2 lần và dung lượng index lớn gấp 3,7 lần bảng dữ liệu.
+\end{columns}
+\take{Index một phần tiết kiệm trên 92\% dung lượng ở cả hai hệ. Do index làm chậm thao tác ghi, BKMart chỉ giữ những index có truy
+vấn thật sử dụng (F3: \code{UPPER(name)} 2,61 ms, ESR 0,95 ms; F4: text index 3,65 ms).}
+\end{frame}
+
+% =====================================================================
+\section{3.3 Transaction}
+\begin{frame}[fragile]{3.3 Transaction -- lý thuyết \tv{TV3}}
+\small
+Một lần đặt hàng gồm nhiều bước: trừ kho, tạo đơn, ghi chi tiết đơn và ghi thanh toán. Các bước này phải \emph{cùng thành công hoặc
+cùng bị hủy}, nếu không hệ thống sẽ có đơn hàng mà không có thanh toán. Đó chính là tính chất \textit{ACID} của một
+\textit{transaction} \gl{nhóm thao tác được xử lý như một đơn vị không thể chia nhỏ}.
+
+\vspace{6pt}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ bắt đầu transaction ngầm ở câu lệnh sửa dữ liệu đầu tiên, và mọi câu lệnh phải dùng chung một kết nối cho tới khi
+\code{COMMIT} hoặc \code{ROLLBACK}. Vùng undo phục vụ việc hủy và đọc nhất quán, redo log phục vụ khôi phục sau sự cố. Ngoài ra còn
+có \code{SAVEPOINT} \gl{điểm quay lui một phần}, lưu ý rằng lệnh DDL tự commit.
+\column{0.49\textwidth}
+\MGO\ bảo đảm tính nguyên tử ở mức \emph{một document}, kể cả khi sửa mảng nhúng bên trong. Transaction trên nhiều document đòi hỏi
+replica set (\code{withTransaction}) và đi kèm \code{readConcern}, \code{writeConcern}. MongoDB không có savepoint, và hàm xử lý
+trong transaction có thể bị gọi lại nhiều lần.
+\end{columns}
+\begin{lstlisting}[language=OracleSQL]
+UPDATE products SET stock = stock - :quantity
+ WHERE product_id = :product_id AND status = 'ACTIVE' AND stock >= :quantity;  -- 0 rows -> rollback
+\end{lstlisting}
+\take{Oracle coi transaction nhiều bảng là cách làm mặc định, còn MongoDB khuyến khích thiết kế dữ liệu sao cho mỗi thao tác chỉ cần
+sửa một document.}
+\end{frame}
+
+\begin{frame}{3.3 Thí nghiệm: đặt hàng lỗi giữa chừng, savepoint, độ bền, chi phí}
+\footnotesize
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{TN1 -- bước trừ kho sản phẩm B luôn lỗi}\\[2pt]
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Oracle}} & \multicolumn{2}{c}{\textbf{Mongo}} \\
+\textbf{Sau khi lỗi} & ghi rời & có tx & ghi rời & có tx \\ \midrule
+Đơn sót lại & 1 & 0 & 1 & 0 \\
+Tồn kho A (10) & \textbf{9} & 10 & \textbf{9} & 10 \\ \bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\textbf{TN2 -- SAVEPOINT:} voucher hết lượt chỉ làm giao dịch quay lại savepoint, đơn vẫn được giữ với tổng 100.000. MongoDB không
+có cơ chế tương đương.
+
+\vspace{4pt}
+\textbf{TN4 -- tắt đột ngột bằng \code{docker kill}:} dữ liệu Oracle đã commit còn nguyên, phần chưa commit tự được hủy; MongoDB với
+\code{w:"majority", j:true} vẫn còn dữ liệu.
+\column{0.47\textwidth}
+\textbf{TN5 -- 1.000 lượt đặt hàng}\\[2pt]
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Trường hợp} & \textbf{avg} \\ \midrule
+Oracle 4 DML, mỗi câu tự commit & 5,98 ms \\
+Oracle 4 DML + 1 COMMIT & \textbf{4,23 ms} \\
+Mongo 3 lệnh ghi rời & 7,06 ms \\
+Mongo \code{withTransaction} & \textbf{5,06 ms} \\
+Mongo nhúng chi tiết đơn + tx & 5,82 ms \\ \bottomrule
+\end{tabular}
+
+\vspace{4pt}
+\textbf{TN3:} nhúng \code{items} và \code{payment} vào đơn giúp việc ghi đơn là nguyên tử, nhưng việc trừ kho ở document khác vẫn
+cần transaction.
+\end{columns}
+\take{Khi không có transaction, cả hai hệ đều để lại đơn mồ côi. Trong mô hình này, transaction còn nhanh hơn ghi rời khoảng 28\% vì
+chỉ phải chờ ghi bền vững một lần.}
+\end{frame}
+
+% =====================================================================
+\section{3.4 Concurrency}
+\begin{frame}{3.4 Concurrency control -- lý thuyết \tv{TV4}}
+\small
+Hai người thao tác \emph{đúng} cùng lúc vẫn có thể gây lỗi: cả hai cùng đọc tồn kho bằng 10 và cùng ghi lại 9, nên bán hai đơn mà
+kho chỉ giảm một. Hiện tượng này gọi là \textit{lost update} \gl{mất cập nhật}; với flash sale, nó dẫn tới \textit{oversell}
+\gl{bán vượt số lượng}. Có hai cách tiếp cận: \textit{pessimistic} \gl{khóa trước rồi mới sửa, người sau phải chờ} và
+\textit{optimistic} \gl{cứ thực hiện, gặp xung đột thì làm lại}, tức là chọn giữa \emph{thời gian chờ} và \emph{số lần làm lại}.
+
+\vspace{6pt}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ theo cách bi quan. Nhờ đọc nhiều phiên bản dữ liệu từ undo, người đọc không chặn người ghi; khi ghi, Oracle khóa dòng và người
+ghi sau phải \textbf{chờ}. Với \textit{write consistency}, câu \code{UPDATE ... WHERE} sau khi chờ khóa sẽ kiểm tra lại điều kiện.
+Có \code{READ COMMITTED}, \code{SERIALIZABLE} (ORA-08177), \code{FOR UPDATE [NOWAIT | SKIP LOCKED]}, và bế tắc báo ORA-00060.
+\column{0.49\textwidth}
+\MGO\ theo cách lạc quan. Ghi trên một document luôn nguyên tử, nên \code{findOneAndUpdate} có điều kiện vừa kiểm tra vừa ghi được.
+Transaction đọc theo ảnh chụp; khi hai transaction ghi trùng một document, bên sau nhận ngay \textbf{\code{WriteConflict}} (mã 112,
+\code{TransientTransactionError}) và phải chạy lại. Không có \code{FOR UPDATE}, nên phải tự dùng trường \code{version}; bù lại không
+có bế tắc.
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{3.4 TN1 -- hai phiên \code{sqlplus} thật chạy xen kẽ (Oracle)}
+\footnotesize
+Để tình huống đồng thời lặp lại được và ghi lại được làm bằng chứng, script mở hai tiến trình song song S1, S2 trong container, điều
+khiển thứ tự bằng \code{DBMS\_SESSION.SLEEP} và ghi thời điểm của từng bước.
+
+\vspace{4pt}
+\begin{tabularx}{\textwidth}{@{}p{5.4cm}X@{}}
+\toprule
+\textbf{Kịch bản} & \textbf{Kết quả} \\ \midrule
+Đọc \code{stock} rồi ghi \code{v - 1} & 2 đơn, kho 10 $\rightarrow$ 9: \textbf{mất cập nhật} \\
+\code{UPDATE ... SET stock = stock - 1 WHERE stock > 0} & S2 chờ 1 s rồi Oracle kiểm tra lại điều kiện: kho 10 $\rightarrow$ 8, đúng \\
+\code{READ COMMITTED}: đọc 2 lần, S2 bán 3 suất ở giữa & 10 rồi 7: \textbf{đọc không lặp lại được} \\
+\code{SERIALIZABLE}: cùng kịch bản, S1 sửa dòng đó & 10 rồi 10; khi ghi báo \textbf{ORA-08177} \\
+Đọc một dòng đang bị khóa & trả ngay bản đã commit, lấy từ undo \\
+Khóa sản phẩm 1, 2 theo thứ tự ngược nhau & \textbf{ORA-00060} (bế tắc) sau khoảng 3,5 s \\
+\code{FOR UPDATE NOWAIT} / \code{SKIP LOCKED} & \textbf{ORA-00054} / lấy ngay các suất 4--6 \\ \bottomrule
+\end{tabularx}
+\take{Ở kịch bản mất cập nhật, Oracle không hề sai: khóa vẫn hoạt động đúng, nhưng giá trị ghi xuống được tính từ một lần đọc đã cũ.
+Đưa phép tính vào câu \code{UPDATE} là hết lỗi, còn để tránh bế tắc thì luôn khóa theo \code{product\_id} tăng dần.}
+\end{frame}
+
+\begin{frame}{3.4 TN2 + TN3 -- MongoDB và 200 yêu cầu đồng thời tranh 10 suất}
+\footnotesize
+\textbf{TN2 (MongoDB, 20 người mua):} đọc rồi \code{\$set} cho 20 đơn và qty còn 9; \code{findOneAndUpdate(\{qty:\{\$gt:0\}\},
+\{\$inc\})} cho đúng 10 đơn; khóa lạc quan bằng \code{version} cho 10 đơn sau 19 lần thử lại; hai transaction sửa cùng document thì
+gặp \code{WriteConflict}.
+
+\vspace{4pt}
+\textbf{TN3:} gửi 200 yêu cầu cùng lúc bằng \code{Promise.all}, nhóm kết nối 50, làm nóng 1 lần rồi đo 5 lần.\\[2pt]
+\begin{tabular}{@{}llcccr@{}}
+\toprule
+\textbf{DBMS} & \textbf{Cách} & \textbf{Đơn} & \textbf{Lần sai} & \textbf{ms} & \textbf{Thử lại} \\ \midrule
+Oracle & Không kiểm soát & \textbf{200} & 5/5 & 678,1 & 0 \\
+Oracle & \code{UPDATE} có điều kiện & 10 & 0/5 & \textbf{110,1} & 0 \\
+Oracle & \code{SELECT ... FOR UPDATE} & 10 & 0/5 & 406,6 & 0 \\
+Oracle & \code{SERIALIZABLE} + thử lại & 10 & 0/5 & 652,7 & 459,6 \\
+MongoDB & Không kiểm soát & \textbf{200} & 5/5 & 402,8 & 0 \\
+MongoDB & \code{\$inc} có điều kiện & 10 & 0/5 & \textbf{103,1} & 0 \\
+MongoDB & Optimistic \code{version} & 10 & 0/5 & 1.291,9 & 1.317,4 \\
+MongoDB & Transaction + thử lại & 10 & 0/5 & 3.447,2 & 1.945,0 \\ \bottomrule
+\end{tabular}
+\take{Với thao tác nguyên tử trên một bản ghi, hai hệ gần như ngang nhau. Khi giao dịch gồm nhiều bước và cùng tranh một bản ghi,
+Oracle xếp hàng mà không phải làm lại, còn MongoDB phải làm lại 1.945 lần và chậm hơn khoảng 33 lần.}
+\end{frame}
+
+\begin{frame}[fragile]{3.4 TN4 -- đưa vào ứng dụng: API mua flash sale (F8)}
+\footnotesize
+\begin{columns}[T]
+\column{0.56\textwidth}
+\begin{lstlisting}[language=OracleSQL]
+-- one Oracle transaction
+UPDATE flash_sales SET sold = sold + 1
+ WHERE flash_sale_id = :id AND sold < quantity
+   AND SYSTIMESTAMP BETWEEN start_at AND end_at;
+UPDATE products SET stock = stock - 1 ...
+ WHERE product_id = :pid AND stock >= 1;
+INSERT INTO orders ... ; order_items; payments
+INSERT INTO flash_sale_purchases   -- PK (sale, user)
+\end{lstlisting}
+\column{0.41\textwidth}
+\textbf{200 tài khoản, 10 suất, gọi qua HTTP:}\\[2pt]
+201 (thành công): \textbf{10} \quad 409 (hết suất): 190 \quad lỗi khác: 0\\
+\code{sold} trong cơ sở dữ liệu: \textbf{10/10}\\
+Độ trễ p50 / p95: 768 / 1.403 ms\\[4pt]
+Một người bấm mua 5 lần cùng lúc: chỉ \textbf{1} lần thành công.
+
+\vspace{4pt}
+Lớp bảo vệ sau cùng: \code{CHECK (sold BETWEEN 0 AND quantity)}.
+\end{columns}
+\take{Tồn kho flash sale được đặt ở Oracle vì một lượt mua chạm tới 5 bảng và cần một giao dịch nhiều bước mà không phải thử lại
+hàng nghìn lần. Chức năng F9 (thống kê) dùng JOIN, truy vấn con, \code{NOT EXISTS} và \code{GROUP BY} trên cùng dữ liệu Oracle này.}
+\end{frame}
+
+% =====================================================================
+\section{3.5 Query processing}
+\begin{frame}{3.5 Query processing -- lý thuyết \tv{TV2}}
+\small
+Bộ xử lý truy vấn nhận một câu lệnh và quyết định \emph{cách đọc dữ liệu nhanh nhất}, gọi là kế hoạch thực thi. Hai hệ quản trị chọn
+kế hoạch theo hai cách rất khác nhau.
+
+\vspace{6pt}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ dùng \textit{Cost-Based Optimizer} \gl{bộ tối ưu dựa trên ước lượng chi phí}. Câu lệnh đi qua ba bước: phân tích cú pháp và
+tìm lại kế hoạch cũ trong Library Cache, tối ưu dựa trên thống kê \code{DBMS\_STATS} và histogram, rồi thực thi. Khi nối bảng, Oracle
+tự chọn \textbf{Nested Loops} cho tập nhỏ có index, \textbf{Hash Join} cho tập lớn và \textbf{Sort-Merge} cho dữ liệu đã có thứ tự.
+\column{0.49\textwidth}
+\MGO\ \textbf{chạy thử nhiều kế hoạch}: các index ứng viên cùng chạy một đoạn ngắn, kế hoạch nào cần ít bước nhất và không phải sắp
+xếp sẽ được chọn và lưu vào Plan Cache. Để nối dữ liệu giữa các collection, MongoDB dùng giai đoạn \code{\$lookup} trong
+Aggregation Pipeline, vì vậy thường ưu tiên thiết kế nhúng.
+\end{columns}
+\take{Oracle ra quyết định dựa trên thống kê, nên thống kê sai thì kế hoạch cũng sai; MongoDB quyết định bằng cách chạy thử, nhưng
+chỉ có một cách nối dữ liệu là \code{\$lookup}.}
+\end{frame}
+
+\begin{frame}{3.5 Thí nghiệm: phân tích cú pháp, histogram, pipeline, ba cách nối}
+\footnotesize
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{TN1 (Oracle, 50.000 đơn lệch 95/4/1\%)}\\[2pt]
+1.000 câu nối chuỗi mất 495,86 ms, dùng biến liên kết \code{:id} chỉ mất \textbf{13,78 ms} (36$\times$). Đơn \code{PENDING} chiếm 1\%:
+khi chưa có histogram, Oracle chọn nhầm FULL (1,74 ms); khi có histogram thì chọn RANGE SCAN (\textbf{0,04 ms}).
+
+\vspace{4pt}
+\textbf{TN2 (MongoDB pipeline)}\\[2pt]
+\code{\$project} trước \code{\$match}: 86,2 ms; đưa \code{\$match} lên đầu: \textbf{3,4 ms}.\\
+\code{\$sort} toàn bộ: 338,8 ms; \code{\$sort + \$limit}: \textbf{15,8 ms}.\\
+Plan Cache chọn \code{ix\_shop\_status\_total} (không phải sắp xếp), 2 kế hoạch bị loại.
+\column{0.49\textwidth}
+\textbf{TN3 -- đơn + chi tiết + shop} (500 shop, 50k đơn, 100k dòng)\\[2pt]
+\scriptsize\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Cách} & \textbf{20 đơn/khách} & \textbf{Toàn sàn} \\ \midrule
+Oracle JOIN & \textbf{0,06 ms} (NL) & \textbf{24,25 ms} (Hash) \\
+\code{\$lookup} không index & 822 ms & quá chậm \\
+\code{\$lookup} có index & 3,80 ms & 2.495 ms \\
+Mongo nhúng sẵn & 2,20 ms & 88,40 ms \\ \bottomrule
+\end{tabular}
+\end{columns}
+\take{Với Oracle, biến liên kết và thống kê là bắt buộc. Thống kê toàn sàn (F9) bằng JOIN của Oracle nhanh hơn \code{\$lookup} khoảng
+100 lần.}
+\end{frame}
+
+% =====================================================================
+\section{3.6 Backup}
+\begin{frame}{3.6 Backup \& recovery -- lý thuyết \tv{TV1}}
+\small
+Sao lưu \emph{logic} xuất dữ liệu ra tệp, mang sang máy khác được nhưng chỉ khôi phục về đúng thời điểm sao lưu. Sao lưu \emph{vật lý}
+chép tệp dữ liệu, và khi kết hợp với nhật ký giao dịch thì có thể khôi phục tới một thời điểm bất kỳ, gọi là \textit{PITR}
+\gl{Point-in-Time Recovery}. Xóa nhầm là sự cố hay gặp nhất, và bản sao trên máy khác \textbf{không} cứu được vì lệnh sai cũng được
+sao chép theo.
+
+\vspace{6pt}
+\begin{columns}[T]
+\column{0.49\textwidth}
+\ORA\ có Flashback Query, Version, Table (dựa trên undo), Flashback Drop (thùng rác), Data Pump \code{expdp}/\code{impdp} cho sao lưu
+logic, và RMAN cho sao lưu vật lý (cần chế độ ARCHIVELOG, có nén, sao lưu gia tăng và PITR tới SCN).
+\column{0.49\textwidth}
+\MGO\ có \code{mongodump}/\code{mongorestore} cho sao lưu logic dạng BSON, và PITR phải làm thủ công bằng oplog
+(\code{-{}-oplogReplay -{}-oplogLimit}). MongoDB không có tính năng tương đương Flashback, và bản Community không có sao lưu vật lý.
+\end{columns}
+\end{frame}
+
+\begin{frame}{3.6 Thí nghiệm: 5 kịch bản sao lưu và khôi phục}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{4.0cm}p{5.0cm}X@{}}
+\toprule
+\textbf{Sự cố} & \textbf{Cách khôi phục} & \textbf{Kết quả} \\ \midrule
+Xóa nhầm 793 đơn tháng này & \ORA\ \code{FLASHBACK TABLE ... TO SCN} cho 3 bảng & đủ 5.000/7.640/5.000 dòng, \textbf{1,7 s} \\
+Cần bản sao của lược đồ & \ORA\ \code{expdp} + \code{impdp remap\_schema} & 47,8 s, 2,8MB, đủ 124 ràng buộc \\
+\code{DROP TABLE payments PURGE} & \ORA\ RMAN \code{RESTORE} + \code{RECOVER ... UNTIL SCN} & \textbf{39,2 s}, 5.000/5.000, giữ thao tác sau lần sao lưu \\
+Cần bản sao của database & \MGO\ \code{mongodump -{}-gzip} & 1,3 s, 348KB (gốc 3,0MB) \\
+\code{deleteMany} toàn bộ \code{reviews} & \MGO\ khôi phục rồi phát lại oplog tới trước lệnh xóa & 3.553 đánh giá, giữ đủ 50/50 đánh giá mới, 1,1 s \\ \bottomrule
+\end{tabularx}
+\take{Oracle sửa được lỗi người dùng mà không cần bản sao lưu (Flashback) và có PITR chính thức (RMAN). MongoDB nhanh với dữ liệu nhỏ,
+nhưng để làm PITR phải tự tìm đúng bản ghi trong oplog. Ứng dụng có trang \textit{Lưu trữ \& sao lưu} cho quản trị viên.}
+\end{frame}
+
+% =====================================================================
+\section{Kết luận}
+\begin{frame}{Kết luận: dữ liệu nào đặt ở đâu (kiểm chứng bằng số liệu)}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{2.9cm}cX@{}}
+\toprule
+\textbf{Dữ liệu} & \textbf{DBMS} & \textbf{Bằng chứng} \\ \midrule
+Mô tả, thuộc tính sản phẩm & \MGO & 8,75MB so với 14,9--30MB; thêm thuộc tính không đổi lược đồ; có index wildcard, multikey (3.1, 3.2) \\
+Giá, tồn kho sản phẩm & \ORA & transaction hủy đúng khi lỗi (3.3); \code{UPDATE ... WHERE} giữ đúng 10/10 suất (3.4); Function-Based Index 0,04 ms (3.2) \\
+Đơn hàng, thanh toán & \ORA & dữ liệu đã commit còn sau \code{docker kill} (3.3); Hash Join nhanh hơn \code{\$lookup} 100$\times$ (3.5); phân vùng, Flashback, RMAN (3.1, 3.6) \\
+Đánh giá & \MGO & phải \textbf{tách collection riêng}, nếu nhúng sẽ chạm giới hạn 16MB ở 70.000 đánh giá (3.1) \\
+Giỏ hàng & \MGO & 450 byte, nhúng \code{items}, \code{\$inc}/\code{\$push} nguyên tử mà không cần transaction (3.1, 3.4) \\
+Nhật ký, lịch sử sao lưu & \MGO & nén sẵn 80--90\%, index TTL tự dọn dữ liệu cũ (3.1, 3.2) \\
+Flash sale & \ORA & transaction MongoDB phải thử lại 1.945 lần, Oracle không lần nào; API bán đúng 10/10 (3.4) \\ \bottomrule
+\end{tabularx}
+
+\vspace{6pt}
+\small
+Từ các bằng chứng trên, dữ liệu giao dịch, tiền bạc và có nhiều quan hệ được đặt ở Oracle, còn dữ liệu mô tả, có cấu trúc đa dạng
+và thường được đọc theo cả đối tượng được đặt ở MongoDB. Số liệu cũng chỉ ra một số điều chỉnh cần thiết: tách collection đánh giá,
+bật \code{\$jsonSchema}, chỉ tạo những index thực sự cần và luôn dùng biến liên kết.
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\vfill
+{\Large\textbf{\textcolor{bkblue}{Cảm ơn thầy cô và các bạn đã lắng nghe}}}
+
+\vspace{10pt}
+\small Mã nguồn và toàn bộ kết quả thí nghiệm: \code{github.com/Duckphuong/BKMart} (\code{topics/*/results})
+\vfill
+\end{frame}
+
+\end{document}
