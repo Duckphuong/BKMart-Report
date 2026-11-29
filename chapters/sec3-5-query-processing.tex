@@ -1,0 +1,172 @@
+% ---------------------------------------------------------------
+% Mục 3.5: Query processing (TV2 - Đặng Hoàng Thành, chủ đề bonus)
+% Chạy lại thí nghiệm: npm run topic -- 05-query-processing
+% ---------------------------------------------------------------
+\subsection{Query processing (TV2, chủ đề bonus)}
+\label{sec:qp}
+
+\subsubsection{Lý thuyết cốt lõi}
+Bộ xử lý truy vấn (\textit{Query Processor}) nhận câu lệnh khai báo (SQL hoặc truy vấn MongoDB) và quyết định \emph{cách đọc dữ
+liệu vật lý nhanh nhất} (Execution Plan). Điểm khác biệt dễ nhớ nhất giữa hai DBMS nằm ở cách chọn kế hoạch:
+\begin{itemize}[noitemsep]
+  \item \textbf{Oracle -- Cost-Based Optimizer (CBO) dựa trên thống kê:} giống như ``tính trước trên bản đồ''. Mỗi câu SQL đi
+        qua 3 bước: \textit{Parse} (kiểm tra cú pháp và tìm lại kế hoạch cũ trong Library Cache) $\rightarrow$ \textit{Optimize}
+        (CBO đọc số liệu thống kê từ \code{DBMS\_STATS} và histogram để ước lượng \code{Cost} của các phương án rồi chọn phương
+        án rẻ nhất) $\rightarrow$ \textit{Execute}. Khi nối nhiều bảng, CBO tự chọn giữa 3 thuật toán:
+        \textbf{Nested Loops} (tốt cho tập nhỏ OLTP có index), \textbf{Hash Join} (tốt cho thống kê tập lớn OLAP) và
+        \textbf{Sort-Merge Join} (tốt khi dữ liệu đã có sẵn thứ tự hoặc điều kiện nối không bằng).
+  \item \textbf{MongoDB -- Empirical Multi-Plan Trial:} giống như ``chạy thử thực tế''. Thay vì duy trì bảng thống kê phân phối
+        cột, Query Planner cho các index ứng viên chạy đua song song một chặng ngắn; kế hoạch nào trả về kết quả sớm nhất với ít
+        bước (\code{works}) nhất và không phải qua bước \code{SORT} sẽ đạt điểm (\code{score}) cao nhất, thắng cuộc và được lưu
+        vào \textbf{Plan Cache}. Khi cần nối nhiều collection, MongoDB dùng giai đoạn \code{\$lookup} trong Aggregation Pipeline
+        (chạy theo kiểu vòng lặp tra index trên \code{foreignField}), nên thiết kế nhúng (\textit{embedding}) thường được ưu tiên
+        nếu dữ liệu con luôn đi kèm dữ liệu cha.
+\end{itemize}
+
+\subsubsection{Cách thực hiện và nguồn số liệu}
+{\RaggedRight Chạy lại toàn bộ thí nghiệm: \code{npm run topic -{}- 05-query-processing} (dọn dữ liệu: thêm
+\code{-{}-file=99 -{}-cleanup}). Tất cả các phép đo thời gian đều bỏ 1 lần làm nóng rồi lấy trung bình 5 lần.\par}
+
+{\small
+\begin{longtable}{|L{2.5cm}|L{7.3cm}|L{4.5cm}|}
+\caption{Các thí nghiệm và nguồn số liệu của chủ đề Query processing}\\
+\hline
+\rowcolor{gray!15}\textbf{Thí nghiệm} & \textbf{Mục tiêu và các bước thực hiện} & \textbf{File kết quả (\code{results/})} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Thí nghiệm} & \textbf{Mục tiêu và các bước thực hiện} & \textbf{File kết quả (\code{results/})} \\ \hline
+\endhead
+TN1 -- Parse và Histogram (Oracle) &
+  Trên bảng \code{EXP\_QP\_STATS} 50.000 đơn (lệch: 95\% \code{DELIVERED}, 4\% \code{CANCELLED}, 1\% \code{PENDING}):
+  (a) so 1.000 lần chạy nối chuỗi literal với 1.000 lần dùng bind variable \code{:id};
+  (b) so \code{EXPLAIN PLAN} khi chưa có histogram (\code{SIZE 1}) và khi có frequency histogram (\code{SIZE 254}). &
+  \code{oracle-\allowbreak{}01\_\allowbreak{}parse\_\allowbreak{}and\_\allowbreak{}stats.txt} \\ \hline
+TN2 -- Planner và Pipeline (MongoDB) &
+  Trên 50.000 đơn (\code{exp\_qp\_stats}) có 3 index ứng viên: xem \code{explain("allPlansExecution")} và \code{getPlanCache()};
+  đo 4 Aggregation Pipeline để thấy tác dụng của đẩy \code{\$match} lên đầu và gộp \code{\$sort + \$limit}. &
+  \code{mongo-\allowbreak{}01\_\allowbreak{}planner\_\allowbreak{}and\_\allowbreak{}pipeline.txt} \\ \hline
+TN3 -- Thuật toán Join và 3 cách kết nối &
+  Sinh cùng bộ dữ liệu \textbf{500 shop, 50.000 đơn, 100.000 chi tiết đơn} trên cả hai DBMS. Đo 2 kịch bản thật của BKMart:
+  (A) OLTP lấy 20 đơn của 1 khách hàng, và (B) OLAP tính doanh thu theo thành phố toàn sàn; so Oracle \code{JOIN} (tự chọn và
+  ép hint), Mongo \code{\$lookup} (chưa/có index) và Mongo nhúng sẵn. &
+  \code{oracle-\allowbreak{}02\_\allowbreak{}join\_\allowbreak{}algorithms.txt}; \code{mongo-\allowbreak{}02\_\allowbreak{}lookup\_\allowbreak{}vs\_\allowbreak{}embedding.txt} \\ \hline
+\end{longtable}
+}
+
+\subsubsection{TN1 (Oracle) -- Bind Variable (Hard vs. Soft Parse) và Histogram trên dữ liệu lệch}
+\textbf{Bài toán:} (1) Nếu lập trình viên viết SQL bằng cách nối chuỗi \code{'... WHERE order\_id = ' || id} thay vì dùng bind
+variable \code{:id}, hệ thống chịu chi phí bao nhiêu? (2) Trên bảng đơn hàng có tới 95\% đơn \code{DELIVERED} và chỉ 1\% đơn
+\code{PENDING}, làm sao CBO biết nên dùng index cho \code{PENDING} nhưng lại nên quét toàn bảng cho \code{DELIVERED}?
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{5.6cm}|R{2.2cm}|L{6.8cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Kịch bản thử nghiệm (50.000 đơn)} & \textbf{Thời gian} & \textbf{Kế hoạch và giải thích} \\ \hline
+1.000 câu nối chuỗi (1.000 Hard Parse) & 495,86 ms & Mỗi câu có mã băm khác nhau, Oracle phải phân tích và tối ưu lại từ đầu 1.000 lần \\ \hline
+1.000 câu dùng bind \code{:id} (1 Hard + 999 Soft) & \textbf{13,78 ms} & Tái sử dụng kế hoạch trong Library Cache (\textbf{nhanh gấp 36,0$\times$}), đồng thời chống SQL Injection \\ \hline
+\code{status='PENDING'} (1\%) -- chưa có histogram & 1,74 ms & CBO tưởng 3 trạng thái đều nhau (ước lượng 16.667 dòng) $\rightarrow$ chọn nhầm \code{FULL} (Cost 256) \\ \hline
+\code{status='PENDING'} (1\%) -- có histogram & \textbf{0,04 ms} & Ước lượng đúng 500 dòng $\rightarrow$ chọn \code{INDEX RANGE SCAN} (Cost 26, \textbf{nhanh gấp 43,5$\times$}) \\ \hline
+\code{status='DELIVERED'} (95\%) -- có histogram & 1,45 ms & Ước lượng đúng 47.500 dòng $\rightarrow$ CBO chủ động chọn \code{FULL} (Cost 256) thay vì đọc ngẫu nhiên từng block \\ \hline
+\end{tabular}
+\caption{Kết quả TN1 (Oracle): Hard/Soft Parse và ảnh hưởng của Frequency Histogram}
+\end{table}
+
+\noindent\textbf{Rút ra từ TN1:} Hai nguyên tắc bắt buộc khi dùng Oracle là (1) luôn dùng \textbf{bind variable} để tránh Hard
+Parse và SQL Injection, và (2) thu thập thống kê \code{DBMS\_STATS} (kèm histogram cho cột lệch) để CBO không chọn nhầm kế
+hoạch. Lưu ý nhỏ: ở bảng 50.000 dòng nằm gọn trong RAM, ép hint \code{/*+ INDEX */} cho \code{DELIVERED} đo được 1,13 ms, nhưng
+trên dữ liệu thật lớn hơn RAM, việc đọc ngẫu nhiên 95\% bảng qua index sẽ gây nghẽn I/O nặng hơn quét tuần tự rất nhiều.
+
+\needspace{10\baselineskip}
+\subsubsection{TN2 (MongoDB) -- Đua kế hoạch ứng viên và tối ưu Aggregation Pipeline}
+\textbf{Bài toán:} Khi một collection có nhiều index cùng khớp bộ lọc, MongoDB chọn index nào? Và thứ tự đặt các giai đoạn
+(\code{\$match}, \code{\$project}, \code{\$sort}, \code{\$limit}) trong Aggregation Pipeline ảnh hưởng ra sao?
+
+Với truy vấn \code{find(\{shopId: 10, status: "DELIVERED"\}).sort(\{total: -1\})} trên 50.000 đơn có 3 index ứng viên
+(\code{\{status: 1\}}, \code{\{shopId: 1\}} và \code{\{shopId: 1, status: 1, total: -1\}}), kết quả
+\code{explain("allPlansExecution")} cho thấy:
+\begin{itemize}[noitemsep]
+  \item \textbf{Ứng viên \#1 (\code{ix\_shop\_status\_total}):} đạt \code{score = 2,9903} (\code{keys = 100}, \code{docs = 100},
+        trả dữ liệu ngay mà không cần \code{SORT}) $\rightarrow$ thắng cuộc và được lưu vào \textbf{Plan Cache} (1 entry,
+        \code{works = 101}).
+  \item \textbf{Ứng viên \#2 và \#3:} bị loại (\code{rejectedPlans = 2}, cùng \code{score = 1,0001}) vì buộc phải chạy bước
+        \code{SORT} trong bộ nhớ.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{5.6cm}|R{2.2cm}|L{6.8cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Kịch bản Aggregation Pipeline (50.000 đơn)} & \textbf{Thời gian} & \textbf{Giải thích} \\ \hline
+A. Tính \code{\$project} trước rồi mới \code{\$match} & 86,20 ms & Phải quét toàn bộ 50.000 docs (\code{COLLSCAN}) và tính trường mới cho mọi doc \\ \hline
+B. Đẩy \code{\$match} trên trường gốc lên đầu & \textbf{3,40 ms} & Đẩy điều kiện xuống \code{IXSCAN}, chỉ đọc đúng 100 docs (\textbf{nhanh gấp 25,4$\times$}) \\ \hline
+C. \code{\$sort} cả 50.000 docs rồi cắt 10 ở client & 338,80 ms & Sắp xếp toàn bộ 50.000 document trong bộ nhớ \\ \hline
+D. Gộp \code{\$sort + \$limit: 10} trong pipeline & \textbf{15,80 ms} & Tối ưu Top-K heap sort, chỉ giữ 10 phần tử lớn nhất (\textbf{nhanh gấp 21,4$\times$}) \\ \hline
+\end{tabular}
+\caption{Kết quả TN2 (MongoDB): Tác dụng của đẩy \code{\$match} lên đầu và gộp \code{\$sort + \$limit}}
+\end{table}
+
+\subsubsection{TN3 -- So sánh 3 thuật toán Join và 3 cách kết nối ``Đơn hàng + Sản phẩm + Shop''}
+\textbf{Bài toán cốt lõi của BKMart:} Một đơn hàng liên kết đồng thời với \code{SHOPS} và \code{ORDER\_ITEMS}. Trong ứng dụng có
+hai kiểu truy vấn hoàn toàn trái ngược nhau trên cùng 3 bảng này (dữ liệu đo: \textbf{500 shop, 50.000 đơn, 100.000 dòng chi
+tiết}):
+\begin{itemize}[noitemsep]
+  \item \textbf{Kịch bản A (OLTP -- tập nhỏ, giống trang Đơn mua F7):} lấy 20 đơn hàng kèm 40 sản phẩm và tên shop của một người
+        mua (\code{buyer\_id = 42}).
+  \item \textbf{Kịch bản B (OLAP -- tập lớn, giống trang Thống kê F9):} kết nối toàn bộ 50.000 đơn + 100.000 chi tiết + 500 shop
+        để tính tổng doanh thu theo thành phố.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{4.2cm}|R{2.2cm}|R{2.2cm}|R{2.2cm}|R{2.2cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Kịch bản trên Oracle} & \textbf{CBO tự chọn} & \textbf{\code{USE\_NL}} & \textbf{\code{USE\_HASH}} & \textbf{\code{USE\_MERGE}} \\ \hline
+A. OLTP: 20 đơn của 1 khách & \textbf{0,06 ms} (NL) & 0,08 ms & 8,58 ms (143$\times$) & 24,45 ms (407$\times$) \\ \hline
+B. OLAP: Doanh thu toàn sàn & \textbf{24,25 ms} (Hash) & 70,54 ms (3,4$\times$) & \textbf{20,75 ms} & 59,06 ms (2,8$\times$) \\ \hline
+\end{tabular}
+\caption{So sánh 3 thuật toán Join trên Oracle (tỉ lệ so với phương án nhanh nhất)}
+\end{table}
+
+Trên Oracle, CBO đã chọn đúng thuật toán cho từng bài toán: với 20 đơn của một khách hàng, \textbf{Nested Loops} chỉ cần tra
+index 20 lần (0,06 ms), trong khi Hash Join tốn công dựng bảng băm cho cả bảng lớn (8,58 ms). Ngược lại, khi cộng doanh thu
+toàn sàn, \textbf{Hash Join} quét tuần tự một lần kết hợp biến đổi gom nhóm sớm (\code{VW\_GBC}) nhanh gấp 3,4 lần Nested Loops.
+
+Tiếp theo, đối chiếu cả ba kiến trúc lưu trữ và kết nối giữa hai DBMS trên đúng hai kịch bản A và B:
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{4.3cm}|L{3.1cm}|L{3.4cm}|L{3.8cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Phương pháp} & \textbf{A. OLTP (20 đơn)} & \textbf{B. OLAP (toàn sàn)} & \textbf{Dung lượng \& nhận xét} \\ \hline
+1. Oracle \code{JOIN} (3 bảng chuẩn hóa) &
+  \textbf{0,06 ms} (Nested Loops) &
+  \textbf{20,75--24,25 ms} (Hash Join) &
+  Không lặp dữ liệu; mạnh nhất cho cả OLTP lẫn OLAP \\ \hline
+2a. Mongo \code{\$lookup}, chưa có index \code{orderId} &
+  822,00 ms (quét 20 $\times$ 100.000 docs) &
+  Quá chậm (không khả thi) &
+  Disk 5.904 KB + Index 2.000 KB; bẫy quên index \code{foreignField} \\ \hline
+2b. Mongo \code{\$lookup}, có index \code{orderId} &
+  3,80 ms (nhanh gấp 216$\times$) &
+  2.495,00 ms (chậm hơn Oracle \textbf{$\sim$100--120$\times$}) &
+  Disk 5.904 KB + Index 5.340 KB; kém khi thống kê toàn sàn \\ \hline
+3. Mongo Embedded (nhúng sẵn \code{shop} + \code{items[]}) &
+  2,20 ms (đọc 1 lần, không join) &
+  88,40 ms (nhanh gấp 28,2$\times$ \code{\$lookup}) &
+  Disk \textbf{4.332 KB} + Index \textbf{1.688 KB}; gọn nhất nhưng thiếu ràng buộc FK \\ \hline
+\end{tabular}
+\caption{So sánh 3 cách kết nối ``Đơn hàng + Sản phẩm + Shop'' (500 shop, 50.000 đơn, 100.000 chi tiết)}
+\end{table}
+
+\subsubsection{So sánh và kết luận cho BKMart}
+\begin{itemize}[noitemsep]
+  \item \textbf{Vì sao đơn hàng và thống kê (F6, F7, F9) phải nằm ở Oracle:} nhờ có đủ Nested Loops và Hash Join, Oracle xử lý
+        mượt cả hai đầu tải -- xem lịch sử 1 khách hàng chỉ mất \textbf{0,06 ms} và báo cáo doanh thu toàn sàn chỉ mất
+        \textbf{$\sim$21--24 ms}, nhanh hơn MongoDB \code{\$lookup} tới \textbf{100--120 lần} (2.495 ms).
+  \item \textbf{Vì sao giỏ hàng và đánh giá đặt ở MongoDB:} giỏ hàng nhúng sẵn mảng \code{items[]} đọc/ghi trọn vẹn trong 1 lần
+        mà không cần \code{\$lookup}; thống kê 1--5 sao ở F4 đặt \code{\$match} ngay đầu pipeline để chạy thẳng qua index.
+  \item \textbf{Áp dụng vào mã nguồn BKMart:} toàn bộ câu SQL ở backend đều dùng bind variable \code{:ten} (tránh Hard Parse chậm
+        36 lần và chống SQL Injection), đồng thời mọi script tạo dữ liệu lớn đều chạy \code{DBMS\_STATS} để CBO có thống kê chuẩn.
+\end{itemize}

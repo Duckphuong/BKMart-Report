@@ -1,0 +1,261 @@
+% ---------------------------------------------------------------
+% Mục 3.2: Indexing (TV2 - Đặng Hoàng Thành)
+% Chạy lại thí nghiệm: npm run topic -- 02-indexing
+% ---------------------------------------------------------------
+\subsection{Indexing (TV2)}
+\label{sec:indexing}
+
+\subsubsection{Lý thuyết cốt lõi}
+Khi không có chỉ mục (\textit{index}), mỗi lần lọc dữ liệu, DBMS buộc phải đọc tuần tự toàn bộ bảng hoặc collection
+(\code{TABLE ACCESS FULL} trong Oracle, \code{COLLSCAN} trong MongoDB). Khi bảng có hàng trăm nghìn sản phẩm, cách quét này
+gây tốn I/O và CPU. \textbf{Index} tạo ra một cấu trúc phụ (phổ biến nhất là cây B-Tree cân bằng) giúp định vị trực tiếp
+các dòng thỏa điều kiện chỉ sau vài bước nhảy. Tuy nhiên, index luôn có hai mặt: \emph{đọc nhanh hơn nhưng ghi chậm hơn và
+tốn thêm dung lượng}, vì mọi lệnh \code{INSERT}, \code{UPDATE}, \code{DELETE} đều phải cập nhật đồng thời cả dữ liệu gốc lẫn
+mọi cây index liên quan.
+
+Với câu truy vấn vừa lọc vừa sắp xếp, thứ tự cột trong index ghép (\textit{composite / compound index}) quyết định trực tiếp
+hiệu năng. Nhóm áp dụng quy tắc \textbf{ESR} (\textit{Equality $\rightarrow$ Sort $\rightarrow$ Range}):
+\begin{enumerate}[noitemsep]
+  \item \textbf{E (Equality):} đặt các cột lọc bằng (\code{=}) lên đầu để khoanh vùng ngay một nhánh nhỏ trên cây index.
+  \item \textbf{S (Sort):} đặt cột \code{ORDER BY} ngay tiếp theo để dữ liệu trong nhánh đã có sẵn đúng thứ tự; nhờ đó DBMS
+        bỏ hoàn toàn bước sắp xếp trong bộ nhớ (\code{SORT}) và dừng sớm khi lấy đủ $K$ dòng đầu.
+  \item \textbf{R (Range):} đặt các cột lọc khoảng (\code{BETWEEN}, \code{>=}, \code{<=}) ở cuối vì điều kiện khoảng làm đứt
+        thứ tự của mọi cột đứng sau nó.
+\end{enumerate}
+
+\textbf{Điểm mạnh riêng của Oracle:} bên cạnh B-Tree chuẩn (unique, ghép, hỗ trợ chiều \code{DESC}), Oracle có
+\textit{Function-Based Index} (lưu sẵn kết quả biểu thức như \code{UPPER(name)} hoặc \code{JSON\_VALUE(...)}),
+\textit{Bitmap Index} (dùng chuỗi bit rất nhỏ gọn cho cột ít giá trị, chỉ hợp với bảng báo cáo ít ghi vì cơ chế khóa theo
+vùng bit gây nghẽn trên bảng OLTP), \textit{Index-Only Scan} (chỉ đọc index mà không cần tra về bảng gốc) và
+\textit{Invisible Index} (ẩn index tạm thời để kiểm tra kế hoạch mà không phải xóa). Ngoài ra, B-Tree của Oracle
+\emph{không lưu dòng mà toàn bộ khóa là \code{NULL}}, nên biểu thức \code{CASE WHEN status = 'PENDING' THEN item\_id END}
+giúp tạo được index chỉ chứa tập con các dòng cần thiết.
+
+\textbf{Điểm mạnh riêng của MongoDB:} WiredTiger lưu mỗi index thành một file \code{.wt} riêng và bật sẵn nén tiền tố
+(\textit{prefix compression}). Ngoài single-field và compound index, MongoDB cung cấp sẵn các loại index phục vụ dữ liệu linh
+hoạt: \textit{Multikey Index} (tự động đánh chỉ mục từng phần tử trong mảng \code{tags}), \textit{Text Index} (tìm kiếm toàn
+văn có đánh trọng số theo trường), \textit{Wildcard Index} (\code{attributes.\$**} cho các thuộc tính biến đổi không biết
+trước tên), \textit{Partial Index} (chỉ lưu document thỏa điều kiện \code{partialFilterExpression}), \textit{TTL Index}
+(tự động xóa document quá hạn ở luồng nền) và \textit{Covered Query} (ẩn \code{\_id: 0} để chỉ đọc từ index,
+\code{totalDocsExamined = 0}).
+
+\subsubsection{Cách thực hiện và nguồn số liệu}
+{\RaggedRight Chạy lại toàn bộ thí nghiệm: \code{npm run topic -{}- 02-indexing} (dọn dữ liệu: thêm
+\code{-{}-file=99 -{}-cleanup}). Nguyên tắc đo là chạy \textbf{cùng một câu truy vấn} trên cùng tập 100.000 dòng/document
+được sinh theo cùng công thức ở cả hai DBMS, lần lượt qua các trạng thái: chưa có index $\rightarrow$ tạo index $\rightarrow$
+thu thập thống kê (\code{DBMS\_STATS}) $\rightarrow$ đo lại. Mỗi phép thử bỏ 1 lần làm nóng rồi lấy trung bình 5 lần.\par}
+
+{\small
+\begin{longtable}{|L{2.3cm}|L{7.5cm}|L{4.5cm}|}
+\caption{Các kịch bản thí nghiệm và nguồn số liệu của chủ đề Indexing}\\
+\hline
+\rowcolor{gray!15}\textbf{Thí nghiệm} & \textbf{Mục tiêu và các bước thực hiện} & \textbf{File kết quả (\code{results/})} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Thí nghiệm} & \textbf{Mục tiêu và các bước thực hiện} & \textbf{File kết quả (\code{results/})} \\ \hline
+\endhead
+TN0 -- Hiện trạng app &
+  Kiểm kê toàn bộ index (PK, UNIQUE, FK, search) và dung lượng từ \code{USER\_INDEXES}, \code{USER\_SEGMENTS} (Oracle) và
+  \code{getIndexes()}, \code{collStats()} (MongoDB). &
+  \code{oracle-\allowbreak{}00\_\allowbreak{}overview.txt}; \code{mongo-\allowbreak{}00\_\allowbreak{}overview.txt} \\ \hline
+TN1 -- B-Tree, ESR, Covering &
+  Trên 100.000 sản phẩm (\code{exp\_idx\_products}), đo 3 truy vấn Q1 (tìm theo tên), Q2 (lọc + sắp xếp theo ESR),
+  Q3 (covering) trước và sau khi tạo index; thử \code{ALTER INDEX ... INVISIBLE} trên Oracle. &
+  \code{oracle-\allowbreak{}01\_\allowbreak{}btree\_\allowbreak{}and\_\allowbreak{}esr.txt}; \code{mongo-\allowbreak{}01\_\allowbreak{}btree\_\allowbreak{}and\_\allowbreak{}esr.txt} \\ \hline
+TN2 -- Index chuyên dụng &
+  Trên 100.000 dòng (\code{exp\_idx\_special}), thử Bitmap (Q4a), Partial/Filtered cho 5\% đơn \code{PENDING} (Q4b),
+  JSON/Wildcard (Q5), Multikey (Q6a), Text Search (Q6b) và TTL index. &
+  \code{oracle-\allowbreak{}02\_\allowbreak{}specialized\_\allowbreak{}indexes.txt}; \code{mongo-\allowbreak{}02\_\allowbreak{}specialized\_\allowbreak{}indexes.txt} \\ \hline
+TN3 -- Chi phí ghi &
+  Đo thời gian \code{INSERT} 100.000 dòng, \code{UPDATE} 20.000 dòng và tổng dung lượng index khi tăng dần từ 0 $\rightarrow$
+  3 $\rightarrow$ 6 index phụ (thêm cấu hình 6 B-Tree + 1 Bitmap trên Oracle). &
+  \code{oracle-\allowbreak{}03\_\allowbreak{}write\_\allowbreak{}overhead.txt}; \code{mongo-\allowbreak{}03\_\allowbreak{}write\_\allowbreak{}overhead.txt} \\ \hline
+Đo truy vấn thật F3/F4 &
+  Công cụ \code{topics/\_tools/bench.mjs} gọi trực tiếp 5 truy vấn của ứng dụng qua driver Node.js, đo bằng
+  \code{process.hrtime.bigint()} (1 lần nóng + 5 lần đo), xuất \code{avg, p50, p95} ra CSV. &
+  \code{bench-\allowbreak{}summary.csv} \\ \hline
+\end{longtable}
+}
+
+\subsubsection{Hiện trạng index trong ứng dụng BKMart (TN0)}
+Để phục vụ trực tiếp trang tìm kiếm (F3) và trang chi tiết/đánh giá (F4), TV2 tách riêng hai file migration
+\code{database/oracle/12\_search\_indexes.sql} và \code{database/mongo/02\_search\_indexes.js}:
+\begin{itemize}[noitemsep]
+  \item \textbf{Oracle:} tổng cộng 33 index trên 10 bảng (30 segment đang chứa dữ liệu chiếm 3.712 KB so với 2.496 KB của 9
+        bảng). Ngoài 16 index PK/UNIQUE và 12 index khóa ngoại (tránh khóa bảng con khi sửa bảng cha), có \textbf{5 index tìm
+        kiếm} của TV2: \code{IX\_PRODUCTS\_CAT\_STATUS\_SOLD} \code{(category\_id, status, sold\_count DESC, price)},
+        \code{IX\_PRODUCTS\_STATUS\_PRICE}, \code{IX\_PRODUCTS\_STATUS\_CREATED}, \code{IX\_PRODUCTS\_UPPER\_NAME}
+        (\code{UPPER(name)}) và \code{IX\_ORDERS\_BUYER\_STATUS} \code{(buyer\_id, status, order\_id)}.
+  \item \textbf{MongoDB:} 4 collection chính (\code{product\_details}, \code{reviews}, \code{carts}, \code{activity\_logs}) có
+        11 index (thêm \code{backup\_logs} là 13 index), nổi bật là text index có trọng số \code{ix\_details\_text}
+        (\code{tags: 10}, \code{brand: 5}, \code{description: 1}; 1.804 KB), multikey \code{ix\_details\_tags} (148 KB) và
+        compound ESR \code{ix\_reviews\_prod\_rating\_date} (\code{\{productId: 1, rating: 1, createdAt: -1\}}; 136 KB).
+\end{itemize}
+
+\subsubsection{TN1 -- B-Tree, Function-Based Index, quy tắc ESR và Covering Query}
+\textbf{Bài toán trong BKMart:} Khi người mua gõ tên sản phẩm vào ô tìm kiếm (Q1), hoặc chọn một danh mục, lọc khoảng giá và
+sắp xếp theo ``Bán chạy nhất'' lấy 20 sản phẩm trang đầu (Q2), truy vấn phải chạy trong vài mili giây thay vì quét 100.000
+sản phẩm.
+
+\begin{lstlisting}[language=OracleSQL]
+-- Oracle: Function-Based Index cho Q1 va Composite ESR Index cho Q2
+CREATE INDEX ix_exp_upper_name ON exp_idx_products (UPPER(name));
+CREATE INDEX ix_exp_esr ON exp_idx_products
+  (category_id, status, sold_count DESC, price);
+-- Kiem thu an toan khong can DROP:
+ALTER INDEX ix_exp_esr INVISIBLE; -- CBO lap tuc quay ve TABLE ACCESS FULL (Cost 296)
+\end{lstlisting}
+
+{\small
+\begin{longtable}{|L{4.8cm}|R{1.6cm}|L{3.1cm}|R{1.6cm}|L{3.2cm}|}
+\caption{Kết quả TN1: B-Tree, Function-Based, ESR và Covering trên 100.000 sản phẩm}\\
+\hline
+\rowcolor{gray!15}\textbf{Truy vấn / Trạng thái index} & \textbf{Oracle} & \textbf{Plan Oracle} & \textbf{Mongo} & \textbf{Plan Mongo} \\ \hline
+\endfirsthead
+\multicolumn{5}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Truy vấn / Trạng thái index} & \textbf{Oracle} & \textbf{Plan Oracle} & \textbf{Mongo} & \textbf{Plan Mongo} \\ \hline
+\endhead
+\multicolumn{5}{|l|}{\textbf{Q1. Tìm tiền tố tên sản phẩm (khớp 141 sản phẩm)}} \\ \hline
+Chưa có index & 18,42 ms & \code{TABLE ACCESS FULL}, Cost 296 & 40,80 ms & \code{COLLSCAN}, 100.000 docs \\ \hline
+B-Tree thường trên \code{name} & 17,05 ms & vẫn \code{FULL} (vì lọc \code{UPPER}) & \textbf{4,40 ms} & \code{IXSCAN}, 142 keys, 141 docs \\ \hline
+Function-Based \code{UPPER(name)} & \textbf{0,04 ms} & \code{INDEX RANGE SCAN}, Cost 41 & 4,40 ms & Dùng lại index \code{name} \\ \hline
+\multicolumn{5}{|l|}{\textbf{Q2. Lọc danh mục + trạng thái + giá 500k--3M, sắp xếp \code{sold DESC}, lấy 20}} \\ \hline
+0. Chưa có index & 3,22 ms & \code{SORT + FULL}, Cost 297 & 52,00 ms & \code{SORT + COLLSCAN} \\ \hline
+1. Sai thứ tự E-R-S & 0,05 ms & \code{SORT + RANGE}, Cost 173 & 1,40 ms & \code{SORT + IXSCAN}, 500 keys \\ \hline
+2. Đúng ESR \code{(cat,status,sold,price)} & \textbf{0,02 ms} & \textbf{Bỏ hẳn SORT}, Cost \textbf{25} & \textbf{0,80 ms} & \textbf{Bỏ hẳn SORT}, \textbf{33 keys} \\ \hline
+\multicolumn{5}{|l|}{\textbf{Q3. Covering Query -- chỉ lấy các cột đã nằm trong index (500 sản phẩm)}} \\ \hline
+Lấy thêm \code{name, stock} & 0,15 ms & \code{TABLE ACCESS BY ROWID}, Cost 25 & 4,20 ms & \code{FETCH}, 500 docs \\ \hline
+Chỉ lấy cột trong index & 0,15 ms & Chỉ \code{INDEX RANGE SCAN}, Cost \textbf{8} & 4,20 ms & \code{PROJECTION\_\allowbreak{}COVERED}, \textbf{0 docs} \\ \hline
+\end{longtable}
+}
+
+\noindent\textbf{Rút ra từ TN1:}
+\begin{itemize}[noitemsep]
+  \item \textbf{Hàm bọc cột làm vô hiệu B-Tree thường (Q1):} Khi Oracle lọc \code{WHERE UPPER(name) LIKE ...}, index thường trên
+        \code{name} hoàn toàn không được dùng (17,05 ms). Tạo Function-Based Index \code{UPPER(name)} giảm ngay thời gian xuống
+        \textbf{0,04 ms} (nhanh gấp \textbf{460 lần}). Bên MongoDB, regex có neo đầu \code{/\textasciicircum{}.../} tận dụng tốt
+        index (4,40 ms), nhưng regex không neo đầu \code{/Asus ROG 88/} vẫn phải duyệt toàn bộ 100.000 khóa (53 ms).
+  \item \textbf{Thứ tự cột ESR loại bỏ bước \code{SORT} (Q2):} Đặt cột khoảng giá (\code{price}) trước cột sắp xếp (\code{sold})
+        buộc DBMS duyệt toàn bộ 500 khóa rồi sắp xếp lại trong RAM. Đổi đúng thứ tự \code{(category, status, sold DESC, price)}
+        loại bỏ hoàn toàn \code{SORT}: Cost Oracle giảm từ \textbf{173 xuống 25} và MongoDB chỉ đọc đúng \textbf{33 khóa} để lấy
+        đủ 20 sản phẩm đầu.
+  \item \textbf{Covering Query giảm I/O đọc bảng (Q3):} Dù 500 dòng nằm sẵn trong bộ đệm khiến thời gian đo tương đương, kế hoạch
+        cho thấy DBMS không còn phải chạm vào bảng/document gốc (Oracle Cost 25 $\rightarrow$ \textbf{8}; MongoDB 500 $\rightarrow$
+        \textbf{0 document}). Ngoài ra, nhờ WiredTiger nén tiền tố, index ESR trên MongoDB chỉ chiếm 1.376 KB so với 4.096 KB trên
+        Oracle.
+\end{itemize}
+
+\subsubsection{TN2 -- Các loại index chuyên dụng (100.000 dòng/document)}
+\textbf{Bài toán trong BKMart:} Ngoài tìm kiếm theo giá và danh mục, sàn TMĐT còn có lọc theo nhiều cột ít giá trị (trạng thái,
+khu vực, phương thức thanh toán), theo dõi riêng tập nhỏ đơn hàng \code{PENDING} (chỉ chiếm 5\%), lọc theo thông số kỹ thuật
+biến đổi (\code{brand}, \code{ram}), lọc nhãn \code{tags} và tìm cụm từ trong mô tả sản phẩm.
+
+{\small
+\begin{longtable}{|L{3.9cm}|L{5.5cm}|L{5.4cm}|}
+\caption{Kết quả TN2: So sánh các loại index chuyên dụng trên 100.000 dòng/document}\\
+\hline
+\rowcolor{gray!15}\textbf{Kịch bản (số dòng khớp)} & \textbf{Oracle} & \textbf{MongoDB} \\ \hline
+\endfirsthead
+\multicolumn{3}{l}{\footnotesize\textit{(tiếp theo)}}\\
+\hline
+\rowcolor{gray!15}\textbf{Kịch bản (số dòng khớp)} & \textbf{Oracle} & \textbf{MongoDB} \\ \hline
+\endhead
+Q4a. Kết hợp 3 cột ít giá trị: \code{status}, \code{pay}, \code{region} (6.666 dòng) &
+  Không index: 5,38 ms. 3 B-Tree lẻ: 14,74 ms (7.168 KB). \textbf{3 Bitmap Index: 0,23 ms}, chỉ \textbf{384 KB} (nhỏ hơn 18,7$\times$) &
+  Không hỗ trợ Bitmap Index \\ \hline
+Q4b. Chỉ đánh index 5\% đơn \code{PENDING} (5.000 dòng) &
+  Full index: 3.072 KB. Filtered \code{CASE WHEN}: \textbf{128 KB} (giảm \textbf{95,8\%}), truy vấn \textbf{0,09 ms} &
+  Full index: 892 KB. \code{partialFilterExpression}: \textbf{64 KB} (giảm \textbf{92,8\%}), Covered (\code{docs=0}, plan 2 ms) \\ \hline
+Q5. Lọc thuộc tính động \code{brand} + \code{ram} (5.000 dòng) &
+  Không index: 19,66 ms. JSON Function-Based: \textbf{0,14 ms} (3.072 KB), nhưng \emph{phải khai báo trước đường dẫn} &
+  Không index: 43,40 ms. Wildcard \code{attributes.\$**}: \textbf{19,00 ms} (1.512 KB), \emph{không cần biết trước tên trường} \\ \hline
+Q6a. Lọc mảng nhãn \code{tags = 'waterproof'} (4.000 dòng) &
+  JSON tag index: \textbf{0,11 ms} (3.072 KB) &
+  Không index: 44,80 ms. Multikey \code{\{tags: 1\}}: \textbf{1,80 ms} (956 KB, 4.000 keys) \\ \hline
+Q6b. Tìm cụm \code{'chong nuoc'} giữa mô tả (4.000 dòng) &
+  \code{LIKE '\%chong nuoc\%'}: 25,95 ms (\code{FULL}, ký tự \code{\%} ở đầu làm vô hiệu B-Tree) &
+  Regex: 46,00 ms (\code{COLLSCAN}). Text Index \code{\$text}: \textbf{13,00 ms} (11.084 KB) \\ \hline
+TTL tự xóa dữ liệu cũ &
+  Không có sẵn (phải lập lịch job xóa) &
+  \code{expireAfterSeconds} (30 ngày, 968 KB), tự dọn giỏ/log quá hạn \\ \hline
+\end{longtable}
+}
+
+\noindent\textbf{Rút ra từ TN2:}
+(1) \textbf{Bitmap Index} của Oracle cực nhanh (0,23 ms) và nhỏ hơn B-Tree 18,7 lần cho báo cáo nhiều điều kiện ít giá trị,
+nhưng \emph{không được dùng cho bảng OLTP ghi đồng thời}.
+(2) \textbf{Partial / Filtered Index} giúp tiết kiệm trên 92--95\% dung lượng ở cả hai DBMS khi nghiệp vụ chỉ quan tâm một tập
+con nhỏ (như đơn \code{PENDING}).
+(3) Với thuộc tính biến đổi, nhãn mảng và tìm kiếm toàn văn (Q5--Q6), MongoDB hỗ trợ tự nhiên hơn qua Wildcard, Multikey và
+Text Index mà không cần biết trước danh sách thuộc tính.
+
+\subsubsection{TN3 -- Cái giá phải trả: Chi phí ghi khi tăng số lượng index}
+\textbf{Bài toán:} Nếu index giúp đọc nhanh hàng trăm lần, tại sao không tạo index cho mọi cột? Thí nghiệm nạp mới 100.000 dòng
+và cập nhật 20.000 dòng trên cùng cấu trúc khi tăng dần từ 0 $\rightarrow$ 3 $\rightarrow$ 6 index phụ.
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabular}{|L{2.0cm}|R{1.7cm}|R{1.7cm}|R{1.95cm}|R{1.7cm}|R{1.7cm}|R{1.95cm}|}
+\hline
+\rowcolor{gray!15} & \multicolumn{3}{c|}{\textbf{Oracle} (Bảng: 10.240 KB)} & \multicolumn{3}{c|}{\textbf{MongoDB} (Disk: 5.624--6.020 KB)} \\ \hline
+\rowcolor{gray!15}\textbf{Cấu hình} & \textbf{INSERT 100k} & \textbf{UPDATE 20k} & \textbf{Index} & \textbf{INSERT 100k} & \textbf{UPDATE 20k} & \textbf{Index} \\ \hline
+0 index phụ & 287 ms & 60 ms & 2.048 KB & 1.098 ms & 322 ms & 2.708 KB \\ \hline
+3 index phụ & 1.544 ms (5,4$\times$) & 347 ms (5,8$\times$) & 21.504 KB & 1.757 ms (1,6$\times$) & 491 ms (1,5$\times$) & 12.304 KB \\ \hline
+6 index phụ & \textbf{3.586 ms} (12,5$\times$) & \textbf{1.152 ms} (19,2$\times$) & \textbf{37.888 KB} & \textbf{2.912 ms} (2,7$\times$) & \textbf{793 ms} (2,5$\times$) & \textbf{23.104 KB} \\ \hline
+6 B-Tree + 1 Bitmap & 3.415 ms (11,9$\times$) & \textbf{1.401 ms} (23,4$\times$) & 38.016 KB & -- & -- & -- \\ \hline
+\end{tabular}
+\caption{Kết quả TN3: Chi phí ghi và dung lượng khi tăng số lượng index (100.000 dòng)}
+\end{table}
+
+\noindent\textbf{Rút ra từ TN3:} Chỉ với 6 index phụ, tốc độ \code{INSERT} trên Oracle chậm đi \textbf{12,5 lần},
+\code{UPDATE} chậm đi \textbf{19,2 lần} (lên tới \textbf{23,4 lần} khi thêm 1 Bitmap Index), và tổng dung lượng index chiếm
+gấp \textbf{3,7 lần} bản thân bảng dữ liệu (4,1 lần trên MongoDB). Vì vậy trong BKMart, nhóm chỉ giữ đúng các index có truy
+vấn thực tế dùng đến.
+
+\subsubsection{Kiểm chứng trên truy vấn thật của ứng dụng (F3, F4)}
+Ngoài các thí nghiệm 100.000 dòng tách biệt, TV2 dùng công cụ benchmark dùng chung \code{topics/\_tools/bench.mjs} để đo trực
+tiếp 5 truy vấn của F3 và F4 trên dữ liệu ứng dụng qua driver Node.js (thời gian bao gồm cả vòng khứ hồi mạng cục bộ):
+
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabular}{|L{5.1cm}|L{4.8cm}|R{1.1cm}|R{1.5cm}|R{1.3cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Truy vấn ứng dụng (F3, F4)} & \textbf{Index được dùng} & \textbf{Dòng} & \textbf{Trung bình} & \textbf{p95} \\ \hline
+Oracle Q1: Tìm \code{UPPER(name) LIKE 'LAPTOP\%'} & \code{IX\_PRODUCTS\_\allowbreak{}UPPER\_NAME} & 99 & 2,61 ms & 3,64 ms \\ \hline
+Oracle Q2: Lọc danh mục + giá, sắp xếp bán chạy & \code{IX\_PRODUCTS\_\allowbreak{}CAT\_STATUS\_SOLD} & 20 & \textbf{0,95 ms} & 1,68 ms \\ \hline
+Oracle Q3: Covering scan theo danh mục và giá & \code{IX\_PRODUCTS\_\allowbreak{}CAT\_STATUS\_SOLD} & 52 & 1,04 ms & 1,12 ms \\ \hline
+Mongo Q4: Tìm toàn văn \code{\$text} từ khóa \code{'cotton'} & \code{ix\_details\_text} & 93 & 3,65 ms & 4,92 ms \\ \hline
+Mongo Q5: Phân trang đánh giá theo sao + ngày & \code{ix\_reviews\_\allowbreak{}prod\_rating\_date} & 2 & 1,72 ms & 2,39 ms \\ \hline
+\end{tabular}
+\caption{Độ trễ 5 truy vấn F3/F4 thực tế đo bằng \code{topics/\_tools/bench.mjs} (\code{bench-summary.csv})}
+\end{table}
+
+\subsubsection{So sánh và kết luận cho BKMart}
+\begin{table}[H]
+\centering\small
+\begin{tabular}{|L{4.8cm}|L{3.8cm}|L{3.8cm}|C{2.2cm}|}
+\hline
+\rowcolor{gray!15}\textbf{Tiêu chí} & \textbf{Oracle} & \textbf{MongoDB} & \textbf{Phù hợp hơn} \\ \hline
+Index ghép lọc + sắp xếp (ESR) & Rất mạnh, bỏ \code{SORT} và dừng sớm \code{STOPKEY} & Rất mạnh, bỏ \code{SORT} và hỗ trợ Covered Query & Ngang nhau \\ \hline
+Tìm theo biểu thức / không phân biệt hoa thường & Function-Based Index (\code{UPPER(name)}, 0,04 ms) & Dùng Collation hoặc Text Index & Oracle \\ \hline
+Mảng nhãn và thuộc tính động theo ngành hàng & Phải biết trước đường dẫn JSON & Multikey và Wildcard Index tự nhiên & MongoDB \\ \hline
+Tìm kiếm toàn văn (Full-Text) & Oracle Text, cấu hình phức tạp & Text Index tích hợp sẵn, có trọng số & MongoDB \\ \hline
+Index có điều kiện và tự hết hạn & Giả lập bằng \code{CASE WHEN}; không có TTL & Partial Index và TTL Index có sẵn & MongoDB \\ \hline
+Báo cáo trên cột ít giá trị & Bitmap Index nhỏ hơn 18,7$\times$ & Không có & Oracle \\ \hline
+\end{tabular}
+\caption{Tổng hợp so sánh Oracle và MongoDB về Indexing}
+\end{table}
+
+\noindent\textbf{Cách áp dụng trực tiếp vào F3 và F4:}
+\begin{enumerate}[noitemsep]
+  \item \textbf{Tìm kiếm từ khóa kết hợp (\code{GET /api/products?q=...}):} Bước 1 tra MongoDB bằng Text Index
+        \code{ix\_details\_text} để tìm \code{productId} khớp nhãn, thương hiệu hoặc mô tả; Bước 2 kết hợp kết quả đó với
+        Oracle qua Function-Based Index \code{IX\_PRODUCTS\_UPPER\_NAME} và các bộ lọc danh mục, giá, số sao, tồn kho.
+  \item \textbf{Lọc danh mục, khoảng giá và sắp xếp (F3):} dùng 3 index ESR trên bảng \code{PRODUCTS}
+        (\code{IX\_PRODUCTS\_CAT\_STATUS\_SOLD}, \code{IX\_PRODUCTS\_STATUS\_PRICE}, \code{IX\_PRODUCTS\_STATUS\_CREATED}).
+  \item \textbf{Đánh giá sản phẩm (F4):} MongoDB dùng \code{ix\_reviews\_prod\_rating\_date} cho cả phân trang review lẫn thống
+        kê phân bố 1--5 sao; Oracle dùng \code{IX\_ORDERS\_BUYER\_STATUS} để kiểm tra nhanh người mua có đơn \code{DELIVERED}
+        trước khi cho phép gửi đánh giá.
+\end{enumerate}
